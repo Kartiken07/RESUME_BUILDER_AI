@@ -8,6 +8,8 @@ services:
     envVars:
       - key: GROQ_KEY
         sync: false
+      - key: PYTHON_VERSION
+        value: 3.12.0
 
   - type: web
     name: docuforge-frontend
