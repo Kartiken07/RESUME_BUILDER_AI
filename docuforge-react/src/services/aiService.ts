@@ -1,4 +1,4 @@
-const _baseUrl = 'http://localhost:8000';
+const _baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 export async function extractPdfText(pdfBytes: File, filename: string): Promise<string> {
   const formData = new FormData();

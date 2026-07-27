@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: docuforge-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    envVars:
+      - key: GROQ_KEY
+        sync: false
+
+  - type: web
+    name: docuforge-frontend
+    runtime: static
+    rootDir: docuforge-react
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        fromService:
+          name: docuforge-backend
+          property: host

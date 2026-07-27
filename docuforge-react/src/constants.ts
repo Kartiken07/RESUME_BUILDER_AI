@@ -1,4 +1,4 @@
-export const BASE_URL = 'http://localhost:8000';
+export const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 export const STATUS_ENDPOINT = '/api/v1/status';
 export const UPLOAD_ENDPOINT = '/api/v1/upload';
 export const POLL_INTERVAL = 3000;
