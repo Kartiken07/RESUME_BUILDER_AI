@@ -156,23 +156,32 @@ export function ResumeBuilderScreen() {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(24);
       doc.setTextColor(17, 24, 39);
-      doc.text(formData.name.trim() || 'Your Name', margin, y);
-      y += 8;
+      wrapPdfText(doc, formData.name.trim() || 'Your Name', contentWidth).forEach(line => {
+        doc.text(line, margin, y);
+        y += 9;
+      });
+      y += 1;
 
       if (formData.title.trim()) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(12);
         doc.setTextColor(primaryR, primaryG, primaryB);
-        doc.text(formData.title.trim(), margin, y);
-        y += 7;
+        wrapPdfText(doc, formData.title.trim(), contentWidth).forEach(line => {
+          doc.text(line, margin, y);
+          y += 6;
+        });
+        y += 1;
       }
 
       const contact = [formData.email.trim(), formData.phone.trim()].filter(Boolean).join('  |  ');
       if (contact) {
         doc.setFontSize(9.5);
         doc.setTextColor(100, 116, 139);
-        doc.text(contact, margin, y);
-        y += 7;
+        wrapPdfText(doc, contact, contentWidth).forEach(line => {
+          doc.text(line, margin, y);
+          y += 5;
+        });
+        y += 2;
       }
 
       doc.setDrawColor(226, 232, 240);
@@ -181,9 +190,10 @@ export function ResumeBuilderScreen() {
       y += 9;
 
       const drawParagraph = (text: string, indent = 0, bullet = false) => {
-        const lines = doc.splitTextToSize(text, contentWidth - indent) as string[];
+        const lines = wrapPdfText(doc, text, contentWidth - indent);
         lines.forEach((line, index) => {
           ensureSpace(6);
+          if (!line) { y += 2; return; }
           if (bullet && index === 0) {
             doc.setFillColor(primaryR, primaryG, primaryB);
             doc.circle(margin + indent - 3, y - 1, 0.7, 'F');
@@ -471,6 +481,33 @@ export function ResumeBuilderScreen() {
   );
 }
 
+function wrapPdfText(doc: any, text: string, maxWidth: number): string[] {
+  const textWidth = (value: string) => doc.getStringUnitWidth(value) * doc.getFontSize() / doc.internal.scaleFactor;
+  const result: string[] = [];
+
+  text.split(/\r?\n/).forEach(paragraph => {
+    const words = paragraph.trim().split(/\s+/).filter(Boolean);
+    if (!words.length) { result.push(''); return; }
+    let line = '';
+    words.forEach(word => {
+      const candidate = line ? `${line} ${word}` : word;
+      if (textWidth(candidate) <= maxWidth) { line = candidate; return; }
+      if (line) { result.push(line); line = ''; }
+      if (textWidth(word) <= maxWidth) { line = word; return; }
+      let chunk = '';
+      word.split('').forEach(char => {
+        const test = chunk + char;
+        if (chunk && textWidth(test) > maxWidth) { result.push(chunk); chunk = char; }
+        else chunk = test;
+      });
+      line = chunk;
+    });
+    if (line) result.push(line);
+  });
+
+  return result;
+}
+
 function colorToRgb(color: string): [number, number, number] {
   if (color.startsWith('#')) {
     const hex = color.slice(1);
@@ -506,7 +543,7 @@ function ResumePreviewCard({ templateIndex, formData }: { templateIndex: number;
           {title.toUpperCase()}
         </p>
         <div className="w-[30px] h-[1.5px] mb-2" style={{ background: `linear-gradient(90deg, ${style.colors[0]}80, transparent)` }} />
-        <p className="text-xs leading-relaxed" style={{ color: COLORS.textSecondary }}>{content}</p>
+        <p className="text-xs leading-relaxed whitespace-pre-wrap break-words" style={{ color: COLORS.textSecondary }}>{content}</p>
       </div>
     );
   };
@@ -535,8 +572,8 @@ function ResumePreviewCard({ templateIndex, formData }: { templateIndex: number;
             </p>
             {formData.title && <p className="text-sm mt-1 font-medium" style={{ color: `${style.colors[0]}CC` }}>{formData.title}</p>}
             <div className="flex gap-4 mt-2 flex-wrap">
-              {formData.email && <span className="text-xs" style={{ color: COLORS.textSecondary }}>✉ {formData.email}</span>}
-              {formData.phone && <span className="text-xs" style={{ color: COLORS.textSecondary }}>📱 {formData.phone}</span>}
+              {formData.email && <span className="text-xs break-all" style={{ color: COLORS.textSecondary }}>✉ {formData.email}</span>}
+              {formData.phone && <span className="text-xs break-all" style={{ color: COLORS.textSecondary }}>📱 {formData.phone}</span>}
             </div>
             <Section title="Summary" content={formData.summary} />
             <Section title="Experience" content={formData.experience} />
