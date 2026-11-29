@@ -139,9 +139,9 @@ export function ResumeBuilderScreen() {
       const contentWidth = pageWidth - margin * 2;
       const bottomLimit = pageHeight - 18;
       const sections = buildResumeSections(formData);
-      const name = formData.name.trim() || 'Your Name';
-      const title = formData.title.trim();
-      const contact = [formData.email.trim(), formData.phone.trim()].filter(Boolean).join('  |  ');
+      const name = normalizePdfText(formData.name.trim()) || 'Your Name';
+      const title = normalizePdfText(formData.title.trim());
+      const contact = normalizePdfText([formData.email.trim(), formData.phone.trim()].filter(Boolean).join('  |  '));
 
       const measureHeight = (scale: number) => {
         let height = 0;
@@ -150,16 +150,16 @@ export function ResumeBuilderScreen() {
         height += wrapPdfText(doc, name, contentWidth).length * 9 * scale + scale;
         if (title) {
           doc.setFont('helvetica', 'normal');
-          doc.setFontSize(12 * scale);
+          doc.setFontSize(13 * scale);
           height += wrapPdfText(doc, title, contentWidth).length * 6 * scale + scale;
         }
         if (contact) {
-          doc.setFontSize(9.5 * scale);
+          doc.setFontSize(10 * scale);
           height += wrapPdfText(doc, contact, contentWidth).length * 5 * scale + 2 * scale;
         }
         height += 9 * scale;
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9.5 * scale);
+        doc.setFontSize(10.5 * scale);
         sections.forEach(section => {
           height += 10 * scale;
           section.lines.forEach(line => {
@@ -173,7 +173,7 @@ export function ResumeBuilderScreen() {
 
       let scale = 1;
       const availableHeight = bottomLimit - 22;
-      while (measureHeight(scale) > availableHeight && scale > 0.7) {
+      while (measureHeight(scale) > availableHeight && scale > 0.9) {
         scale = Number((scale - 0.05).toFixed(2));
       }
 
@@ -201,7 +201,7 @@ export function ResumeBuilderScreen() {
 
       if (title) {
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(12 * scale);
+        doc.setFontSize(13 * scale);
         doc.setTextColor(primaryR, primaryG, primaryB);
         wrapPdfText(doc, title, contentWidth).forEach(line => {
           doc.text(line, margin, y);
@@ -211,7 +211,7 @@ export function ResumeBuilderScreen() {
       }
 
       if (contact) {
-        doc.setFontSize(9.5 * scale);
+        doc.setFontSize(10 * scale);
         doc.setTextColor(100, 116, 139);
         wrapPdfText(doc, contact, contentWidth).forEach(line => {
           doc.text(line, margin, y);
@@ -242,7 +242,7 @@ export function ResumeBuilderScreen() {
       sections.forEach(section => {
         ensureSpace(26 * scale);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(10.5 * scale);
+        doc.setFontSize(11.5 * scale);
         doc.setTextColor(primaryR, primaryG, primaryB);
         doc.text(section.title.toUpperCase(), margin, y);
         doc.setDrawColor(primaryR, primaryG, primaryB);
@@ -254,7 +254,7 @@ export function ResumeBuilderScreen() {
         y += 8 * scale;
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9.5 * scale);
+        doc.setFontSize(10.5 * scale);
         doc.setTextColor(51, 65, 85);
         section.lines.forEach(line => {
           drawParagraph(line.text, line.bullet ? 5 * scale : 0, line.bullet);
@@ -506,6 +506,17 @@ export function ResumeBuilderScreen() {
   );
 }
 
+function normalizePdfText(value: string): string {
+  return value
+    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+    .replace(/[\u2013\u2014\u2015]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/\u2022/g, '-')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[^\x20-\x7E\r\n\t]/g, '');
+}
+
 interface ResumeLine {
   text: string;
   bullet: boolean;
@@ -517,9 +528,9 @@ interface ResumeSection {
 }
 
 function buildResumeSections(formData: any): ResumeSection[] {
-  const toLines = (value: string): ResumeLine[] => value.split(/\r?\n/).map(raw => raw.trim()).filter(Boolean).map(text => ({
-    text: text.replace(/^[-•*]\s+/, ''),
-    bullet: /^[-•*]\s+/.test(text),
+  const toLines = (value: string): ResumeLine[] => value.split(/\r?\n/).map(raw => normalizePdfText(raw).trim()).filter(Boolean).map(text => ({
+    text: text.replace(/^[-*]\s+/, ''),
+    bullet: /^[-*]\s+/.test(text),
   }));
   const section = (title: string, value: string): ResumeSection | null => value.trim()
     ? { title, lines: toLines(value) }
