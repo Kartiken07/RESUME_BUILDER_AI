@@ -55,7 +55,8 @@ export function DigitalSignatureScreen() {
     penColorRef.current = penColor;
     if (signaturePadRef.current) {
       signaturePadRef.current.penColor = penColor;
-      (signaturePadRef.current as any).strokeWidth = penWidth;
+      signaturePadRef.current.minWidth = penWidth;
+      signaturePadRef.current.maxWidth = penWidth;
     }
   }, [penColor, penWidth]);
 
@@ -79,7 +80,13 @@ export function DigitalSignatureScreen() {
     uploadFileWithSignature({ pdfFile: selectedPdf, signatureBlob: blob });
   };
 
-  const undo = () => (signaturePadRef.current as any)?.undo();
+  const undo = () => {
+    const signaturePad = signaturePadRef.current;
+    if (!signaturePad || signaturePad.isEmpty()) return;
+    const strokes = signaturePad.toData();
+    strokes.pop();
+    signaturePad.fromData(strokes, { clear: true });
+  };
   const clear = () => signaturePadRef.current?.clear();
 
   const downloadSignature = async () => {
