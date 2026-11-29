@@ -30,6 +30,7 @@ import { useTaskManager } from '../hooks/useTaskManager';
 import { useToast } from '../hooks/useToast';
 import { COLORS } from '../constants';
 import { extractPdfText, parseResume, improveField, checkAtsScore } from '../services/aiService';
+import { jsPDF } from 'jspdf';
 
 const TEMPLATES = [
   { name: 'Modern', colors: [COLORS.accentCyan, COLORS.accentViolet], swatch: '#2563EB' },
@@ -129,7 +130,6 @@ export function ResumeBuilderScreen() {
     if (!formData.name.trim()) { addToast('Please enter your name first.', 'error'); return; }
     setIsGenerating(true);
     try {
-      const { jsPDF } = await import('jspdf');
       const doc = new jsPDF({ unit: 'mm', format: 'a4' });
       const template = TEMPLATES[selectedTemplate] || TEMPLATES[0];
       const [primaryR, primaryG, primaryB] = colorToRgb(template.swatch);
