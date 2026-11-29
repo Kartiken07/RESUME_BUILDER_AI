@@ -24,8 +24,6 @@ import {
   Type,
   UploadCloud,
   Waves,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 
 const ALL_FORMATS = ['PDF', 'Word', 'Excel', 'Images', 'Text', 'JPG', 'PNG', 'WebP', 'BMP', 'TIFF', 'GIF'];
@@ -52,6 +50,8 @@ const FORMAT_ICONS: Record<string, string> = {
   JPG: '🖼', PNG: '🖼', WebP: '🖼', BMP: '🖼', TIFF: '🖼', GIF: '🎞',
 };
 
+const endpointSlug = (format: string) => format === 'Images' ? 'image' : format.toLowerCase();
+
 const MODES = [
   { icon: <RefreshCw size={19} />, label: 'Convert' },
   { icon: <Package size={19} />, label: 'Compress' },
@@ -59,7 +59,7 @@ const MODES = [
 ];
 
 export function FormatConverterScreen() {
-  const { task, loading, error, reset, uploadFile, isPending, isCompleted, isFailed } = useTaskManager();
+  const { task, loading, error, reset, uploadFile, uploadFiles, isPending, isCompleted, isFailed } = useTaskManager();
   const { toasts, removeToast } = useToast();
 
   const [mode, setMode] = useState(0);
@@ -77,7 +77,13 @@ export function FormatConverterScreen() {
 
   const handleConvert = () => {
     if (!selectedFile) return;
-    uploadFile({ file: selectedFile, fileName: selectedFile.name, endpoint: `/convert/${fromFormat.toLowerCase()}-to-${toFormat.toLowerCase()}` });
+    const from = endpointSlug(fromFormat);
+    const to = endpointSlug(toFormat);
+    if (from === 'image' && to === 'pdf') {
+      uploadFiles({ files: [selectedFile], endpoint: '/api/v1/convert/image-to-pdf' });
+      return;
+    }
+    uploadFile({ file: selectedFile, fileName: selectedFile.name, endpoint: `/convert/${from}-to-${to}` });
   };
 
   const handleCompress = () => {
@@ -266,9 +272,6 @@ export function FormatConverterScreen() {
           isFailed={isFailed}
           reset={resetState}
           mode={mode}
-          fromFormat={fromFormat}
-          toFormat={toFormat}
-          selectedFile={selectedFile}
         />
       </div>
       <ToastContainer toasts={toasts} onRemove={removeToast} />
@@ -292,52 +295,7 @@ function ProcessingState({ message, progress }: { message: string; progress?: nu
   );
 }
 
-function OutputPreview({ fileName, outputType, accentColor, extraInfo, downloadUrl }: any) {
-  const [zoomed, setZoomed] = useState(false);
-
-  return (
-    <SurfaceCard padded={false} className="overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-slate-100 p-4">
-        <div className="file-icon" style={{ color: accentColor }}>
-          <FileText size={18} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="result-panel-title">Output Preview</p>
-          <p className="file-size">{outputType} · 1 page</p>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          icon={zoomed ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
-          onClick={() => setZoomed(!zoomed)}
-        >
-          {zoomed ? 'Zoom Out' : 'Zoom In'}
-        </Button>
-      </div>
-      <div className="p-4">
-        <div className={`relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all ${zoomed ? 'h-[480px]' : 'h-[260px]'}`}>
-          <div className="flex h-full flex-col gap-3 p-5">
-            <div className="h-3.5 w-full rounded bg-slate-800" />
-            <div className="h-2.5 w-2/5 rounded bg-slate-300" />
-            <div className="my-1 h-px w-full bg-slate-100" />
-            {[1, 0.85, 0.92, 0.78, 0.88, 0.65].map((w, i) => (
-              <div key={i} className="h-2.5 rounded bg-slate-200" style={{ width: `${w * 100}%` }} />
-            ))}
-          </div>
-          <span className="chip absolute bottom-3 right-3" style={{ color: accentColor }}>{outputType}</span>
-        </div>
-        <div className="mt-4 flex items-center gap-2 text-xs text-slate-500">
-          <CheckCircle2 size={15} className="text-emerald-600" />
-          <span className="flex-1 truncate">{extraInfo || fileName}</span>
-          {downloadUrl && <span className="chip chip-success">Ready to download</span>}
-        </div>
-      </div>
-    </SurfaceCard>
-  );
-}
-
-function TaskResult({ task, loading, error, isPending, isCompleted, isFailed, reset, mode, fromFormat, toFormat, selectedFile }: any) {
+function TaskResult({ task, loading, error, isPending, isCompleted, isFailed, reset, mode }: any) {
   if (loading) return <ProcessingState message="Processing..." />;
   if (error) return (
     <div className="callout callout-warning mt-5">
@@ -351,8 +309,6 @@ function TaskResult({ task, loading, error, isPending, isCompleted, isFailed, re
     </div>
   );
   if (isCompleted) {
-    const outputType = mode === 0 ? toFormat : mode === 1 ? 'Compressed' : 'Enhanced';
-    const accentColor = mode === 0 ? (COLORS as any)[`accent${toFormat}`] || COLORS.accentCyan : mode === 1 ? COLORS.accentOrange : COLORS.accentViolet;
     return (
       <div className="mt-5 space-y-4">
         {task?.aiSummary && (
@@ -364,13 +320,6 @@ function TaskResult({ task, loading, error, isPending, isCompleted, isFailed, re
             <p className="result-panel-copy">{task.aiSummary}</p>
           </SurfaceCard>
         )}
-        <OutputPreview
-          fileName={selectedFile?.name || 'output'}
-          outputType={outputType}
-          accentColor={accentColor}
-          extraInfo={mode === 0 ? `Converted from ${fromFormat}` : mode === 1 ? 'Compressed' : 'Enhanced'}
-          downloadUrl={task?.downloadUrl}
-        />
         <SurfaceCard className="text-center">
           <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full bg-emerald-50 text-emerald-600">
             <CheckCircle2 size={24} />
