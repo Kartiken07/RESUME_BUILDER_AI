@@ -23,6 +23,48 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_KEY = os.getenv("GROQ_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
+RESUME_FIELDS = [
+    "name", "email", "phone", "jobTitle", "summary", "experience",
+    "education", "projectName", "projectDesc", "techSkills", "softSkills",
+]
+RESUME_SCHEMA = {
+    "name": "resume_data",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "properties": {field: {"type": "string"} for field in RESUME_FIELDS},
+        "required": RESUME_FIELDS,
+        "additionalProperties": False,
+    },
+}
+ATS_SCHEMA = {
+    "name": "ats_score",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "properties": {
+            "score": {"type": "integer"},
+            "breakdown": {
+                "type": "object",
+                "properties": {
+                    "formatting": {"type": "integer"},
+                    "keywords": {"type": "integer"},
+                    "content": {"type": "integer"},
+                    "impact": {"type": "integer"},
+                },
+                "required": ["formatting", "keywords", "content", "impact"],
+                "additionalProperties": False,
+            },
+            "strengths": {"type": "array", "items": {"type": "string"}},
+            "weaknesses": {"type": "array", "items": {"type": "string"}},
+            "suggestions": {"type": "array", "items": {"type": "string"}},
+            "overallFeedback": {"type": "string"},
+        },
+        "required": ["score", "breakdown", "strengths", "weaknesses", "suggestions", "overallFeedback"],
+        "additionalProperties": False,
+    },
+}
+
 _base_dir = os.path.dirname(os.path.abspath(__file__)) if '__file__' in dir() else os.getcwd()
 UPLOAD_DIR = os.path.join(_base_dir, "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -30,7 +72,20 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 tasks: dict = {}
 
 
-async def _groq_chat(messages: list[dict], temperature: float = 0.3, max_tokens: int = 2048) -> str:
+async def _groq_chat(
+    messages: list[dict],
+    temperature: float = 0.3,
+    max_tokens: int = 2048,
+    response_format: dict | None = None,
+) -> str:
+    payload = {
+        "model": GROQ_MODEL,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    if response_format:
+        payload["response_format"] = response_format
     async with httpx.AsyncClient(timeout=60.0) as client:
         resp = await client.post(
             GROQ_URL,
@@ -38,12 +93,7 @@ async def _groq_chat(messages: list[dict], temperature: float = 0.3, max_tokens:
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {GROQ_KEY}",
             },
-            json={
-                "model": GROQ_MODEL,
-                "messages": messages,
-                "temperature": temperature,
-                "max_tokens": max_tokens,
-            },
+            json=payload,
         )
     if resp.status_code != 200:
         raise Exception(f"Groq API error {resp.status_code}: {resp.text}")
@@ -150,7 +200,7 @@ async def parse_resume(req: ResumeParseRequest):
             "For projectDesc: write each project description as a short paragraph separated by double newlines. "
             "Never return arrays or objects as values - always return plain text strings."},
         {"role": "user", "content": req.resume_text},
-    ])
+    ], response_format={"type": "json_schema", "json_schema": RESUME_SCHEMA})
     return _extract_json(content)
 
 
@@ -217,7 +267,7 @@ Soft Skills: {req.soft_skills}"""
             "suggestions (array of strings), "
             "overallFeedback (string)."},
         {"role": "user", "content": resume},
-    ])
+    ], response_format={"type": "json_schema", "json_schema": ATS_SCHEMA})
     try:
         return _extract_json(content)
     except Exception:
