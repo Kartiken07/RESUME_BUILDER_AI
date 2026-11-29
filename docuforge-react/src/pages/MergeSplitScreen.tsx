@@ -8,7 +8,7 @@ import { SectionTitle } from '../components/ui/SectionTitle';
 import { useTaskManager } from '../hooks/useTaskManager';
 import { useToast } from '../hooks/useToast';
 import { ToastContainer } from '../components/common/Toast';
-import { COLORS, MERGE_ENDPOINT, SPLIT_ENDPOINT } from '../constants';
+import { MERGE_ENDPOINT, SPLIT_ENDPOINT } from '../constants';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -21,8 +21,6 @@ import {
   Scissors,
   UploadCloud,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 
 const TABS = ['Merge', 'Split'];
@@ -254,51 +252,6 @@ function ProcessingState({ message, progress }: { message: string; progress?: nu
   );
 }
 
-function OutputPreview({ fileName, outputType, pageCount = 1, accentColor, extraInfo, downloadUrl }: any) {
-  const [zoomed, setZoomed] = useState(false);
-
-  return (
-    <SurfaceCard padded={false} className="overflow-hidden">
-      <div className="flex items-center gap-3 border-b border-slate-100 p-4">
-        <div className="file-icon" style={{ color: accentColor }}>
-          <FileText size={18} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="result-panel-title">Output Preview</p>
-          <p className="file-size">{outputType} · {pageCount} page{pageCount === 1 ? '' : 's'}</p>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          icon={zoomed ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
-          onClick={() => setZoomed(!zoomed)}
-        >
-          {zoomed ? 'Zoom Out' : 'Zoom In'}
-        </Button>
-      </div>
-      <div className="p-4">
-        <div className={`relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all ${zoomed ? 'h-[480px]' : 'h-[260px]'}`}>
-          <div className="flex h-full flex-col gap-3 p-5">
-            <div className="h-3.5 w-full rounded bg-slate-800" />
-            <div className="h-2.5 w-2/5 rounded bg-slate-300" />
-            <div className="my-1 h-px w-full bg-slate-100" />
-            {[1, 0.85, 0.92, 0.78, 0.88, 0.65].map((w, i) => (
-              <div key={i} className="h-2.5 rounded bg-slate-200" style={{ width: `${w * 100}%` }} />
-            ))}
-          </div>
-          <span className="chip absolute bottom-3 right-3" style={{ color: accentColor }}>{outputType}</span>
-        </div>
-        <div className="mt-4 flex items-center gap-2 text-xs text-slate-500">
-          <CheckCircle2 size={15} className="text-emerald-600" />
-          <span className="flex-1 truncate">{extraInfo || fileName}</span>
-          {downloadUrl && <span className="chip chip-success">Ready to download</span>}
-        </div>
-      </div>
-    </SurfaceCard>
-  );
-}
-
 function TaskResult({ task, loading, error, isPending, isCompleted, isFailed, reset, lastUploadedTab, mergeFileCount, splitFileName }: any) {
   if (loading) return <ProcessingState message="Processing your PDF..." />;
   if (error) return (
@@ -313,31 +266,26 @@ function TaskResult({ task, loading, error, isPending, isCompleted, isFailed, re
     </div>
   );
   if (isCompleted) return (
-    <div className="mt-5 space-y-4">
-      <OutputPreview
-        fileName={lastUploadedTab === 0 ? `${mergeFileCount} files merged` : (splitFileName || 'output.pdf')}
-        outputType="PDF"
-        pageCount={lastUploadedTab === 0 ? mergeFileCount : Number(task?.ai_summary?.match(/Extracted (\d+)/)?.[1] || 1)}
-        accentColor={lastUploadedTab === 0 ? COLORS.accentPink : COLORS.accentCyan}
-        extraInfo={lastUploadedTab === 0 ? `Merged ${mergeFileCount} PDF files` : 'Split PDF ready'}
-        downloadUrl={task?.downloadUrl}
-      />
-      <SurfaceCard className="text-center">
-        <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-          <CheckCircle2 size={24} />
-        </div>
-        <p className="text-base font-semibold">Processing Complete!</p>
-        {task?.downloadUrl && (
-          <a href={task.downloadUrl} target="_blank" rel="noreferrer" className="ui-button ui-button-primary ui-button-lg ui-button-full mt-5">
-            <Download size={18} />
-            <span>Download</span>
-          </a>
-        )}
-        <Button type="button" variant="ghost" size="sm" onClick={reset} icon={<RotateCcw size={15} />} className="mt-3">
-          Process Another
-        </Button>
-      </SurfaceCard>
-    </div>
+    <SurfaceCard className="mt-5 text-center">
+      <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+        <CheckCircle2 size={24} />
+      </div>
+      <p className="text-base font-semibold">Processing Complete!</p>
+      <p className="mt-2 text-sm text-slate-500">
+        {lastUploadedTab === 0
+          ? `${mergeFileCount} PDF files merged successfully.`
+          : `${splitFileName || 'Your PDF'} split successfully.`}
+      </p>
+      {task?.downloadUrl && (
+        <a href={task.downloadUrl} target="_blank" rel="noreferrer" className="ui-button ui-button-primary ui-button-lg ui-button-full mt-5">
+          <Download size={18} />
+          <span>Download PDF</span>
+        </a>
+      )}
+      <Button type="button" variant="ghost" size="sm" onClick={reset} icon={<RotateCcw size={15} />} className="mt-3">
+        Process Another
+      </Button>
+    </SurfaceCard>
   );
   if (isFailed) return (
     <SurfaceCard className="mt-5 text-center">
