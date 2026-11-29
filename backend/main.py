@@ -75,15 +75,18 @@ tasks: dict = {}
 async def _groq_chat(
     messages: list[dict],
     temperature: float = 0.3,
-    max_tokens: int = 2048,
+    max_tokens: int = 4096,
     response_format: dict | None = None,
 ) -> str:
     payload = {
         "model": GROQ_MODEL,
         "messages": messages,
         "temperature": temperature,
-        "max_tokens": max_tokens,
+        "max_completion_tokens": max_tokens,
     }
+    if GROQ_MODEL.startswith("openai/gpt-oss"):
+        payload["reasoning_effort"] = "low"
+        payload["include_reasoning"] = False
     if response_format:
         payload["response_format"] = response_format
     async with httpx.AsyncClient(timeout=60.0) as client:
@@ -99,6 +102,18 @@ async def _groq_chat(
         raise Exception(f"Groq API error {resp.status_code}: {resp.text}")
     data = resp.json()
     return data["choices"][0]["message"]["content"]
+
+
+async def _groq_json(messages: list[dict], schema: dict) -> str:
+    try:
+        return await _groq_chat(
+            messages,
+            response_format={"type": "json_schema", "json_schema": schema},
+        )
+    except Exception as exc:
+        if "json_validate_failed" not in str(exc):
+            raise
+        return await _groq_chat(messages, response_format={"type": "json_object"})
 
 
 def _extract_json(text: str) -> dict:
@@ -187,20 +202,22 @@ class ResumeParseRequest(BaseModel):
 
 @app.post("/api/v1/ai/parse-resume")
 async def parse_resume(req: ResumeParseRequest):
-    content = await _groq_chat([
-        {"role": "system", "content":
-            "Extract resume data and return a JSON object. "
-            "Keys: name, email, phone, jobTitle, summary, experience, education, "
-            "projectName, projectDesc, techSkills, softSkills. "
-            "Use empty string for missing fields. "
-            "IMPORTANT: ALL values MUST be plain readable text, NOT dicts or lists. "
-            "For experience: write each job as a paragraph like 'Company Name - Job Title (Duration). Achievements...' separated by double newlines. "
-            "For education: write each school as 'Institution Name - Degree (Year)' separated by double newlines. "
-            "For projectName: comma-separated project names. "
-            "For projectDesc: write each project description as a short paragraph separated by double newlines. "
-            "Never return arrays or objects as values - always return plain text strings."},
-        {"role": "user", "content": req.resume_text},
-    ], response_format={"type": "json_schema", "json_schema": RESUME_SCHEMA})
+    instructions = (
+        "Extract resume data and return a JSON object. "
+        "Keys: name, email, phone, jobTitle, summary, experience, education, "
+        "projectName, projectDesc, techSkills, softSkills. "
+        "Use empty string for missing fields. "
+        "IMPORTANT: ALL values MUST be plain readable text, NOT dicts or lists. "
+        "For experience: write each job as a paragraph like 'Company Name - Job Title (Duration). Achievements...' separated by double newlines. "
+        "For education: write each school as 'Institution Name - Degree (Year)' separated by double newlines. "
+        "For projectName: comma-separated project names. "
+        "For projectDesc: write each project description as a short paragraph separated by double newlines. "
+        "Never return arrays or objects as values - always return plain text strings."
+    )
+    content = await _groq_json(
+        [{"role": "user", "content": f"{instructions}\n\nResume text:\n{req.resume_text}"}],
+        RESUME_SCHEMA,
+    )
     return _extract_json(content)
 
 
@@ -220,12 +237,11 @@ async def improve_field(req: ImproveRequest):
         "techSkills": f"Improve and organize these technical skills for a {req.job_title} resume. Comma-separated.",
         "softSkills": f"Improve these soft skills for a {req.job_title} resume. Comma-separated.",
     }
-    system = prompts.get(req.field_type, prompts["summary"])
-    system += " Return ONLY the improved text."
+    instruction = prompts.get(req.field_type, prompts["summary"])
+    instruction += " Return ONLY the improved text."
 
     result = await _groq_chat([
-        {"role": "system", "content": system},
-        {"role": "user", "content": req.content},
+        {"role": "user", "content": f"{instruction}\n\nText:\n{req.content}"},
     ])
     return {"result": result.strip()}
 
@@ -256,18 +272,20 @@ Projects: {req.project_name} - {req.project_desc}
 Tech Skills: {req.tech_skills}
 Soft Skills: {req.soft_skills}"""
 
-    content = await _groq_chat([
-        {"role": "system", "content":
-            "Analyze this resume for ATS compatibility. "
-            "Return a JSON object with: "
-            "score (0-100), "
-            "breakdown (formatting 0-25, keywords 0-25, content 0-25, impact 0-25), "
-            "strengths (array of strings), "
-            "weaknesses (array of strings), "
-            "suggestions (array of strings), "
-            "overallFeedback (string)."},
-        {"role": "user", "content": resume},
-    ], response_format={"type": "json_schema", "json_schema": ATS_SCHEMA})
+    instructions = (
+        "Analyze this resume for ATS compatibility. "
+        "Return a JSON object with: "
+        "score (0-100), "
+        "breakdown (formatting 0-25, keywords 0-25, content 0-25, impact 0-25), "
+        "strengths (array of strings), "
+        "weaknesses (array of strings), "
+        "suggestions (array of strings), "
+        "overallFeedback (string)."
+    )
+    content = await _groq_json(
+        [{"role": "user", "content": f"{instructions}\n\nResume:\n{resume}"}],
+        ATS_SCHEMA,
+    )
     try:
         return _extract_json(content)
     except Exception:
