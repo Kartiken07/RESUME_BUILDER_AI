@@ -138,13 +138,50 @@ export function ResumeBuilderScreen() {
       const margin = 18;
       const contentWidth = pageWidth - margin * 2;
       const bottomLimit = pageHeight - 18;
-      let y = 22;
+      const sections = buildResumeSections(formData);
+      const name = formData.name.trim() || 'Your Name';
+      const title = formData.title.trim();
+      const contact = [formData.email.trim(), formData.phone.trim()].filter(Boolean).join('  |  ');
 
+      const measureHeight = (scale: number) => {
+        let height = 0;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(24 * scale);
+        height += wrapPdfText(doc, name, contentWidth).length * 9 * scale + scale;
+        if (title) {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(12 * scale);
+          height += wrapPdfText(doc, title, contentWidth).length * 6 * scale + scale;
+        }
+        if (contact) {
+          doc.setFontSize(9.5 * scale);
+          height += wrapPdfText(doc, contact, contentWidth).length * 5 * scale + 2 * scale;
+        }
+        height += 9 * scale;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9.5 * scale);
+        sections.forEach(section => {
+          height += 10 * scale;
+          section.lines.forEach(line => {
+            const indent = line.bullet ? 5 * scale : 0;
+            height += wrapPdfText(doc, line.text, contentWidth - indent).length * 5 * scale + 1.5 * scale;
+          });
+          height += 4 * scale;
+        });
+        return height;
+      };
+
+      let scale = 1;
+      const availableHeight = bottomLimit - 22;
+      while (measureHeight(scale) > availableHeight && scale > 0.7) {
+        scale = Number((scale - 0.05).toFixed(2));
+      }
+
+      let y = 22;
       const drawTopAccent = () => {
         doc.setFillColor(primaryR, primaryG, primaryB);
         doc.rect(0, 0, pageWidth, 3, 'F');
       };
-
       const ensureSpace = (height: number) => {
         if (y + height <= bottomLimit) return;
         doc.addPage();
@@ -154,89 +191,77 @@ export function ResumeBuilderScreen() {
 
       drawTopAccent();
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(24);
+      doc.setFontSize(24 * scale);
       doc.setTextColor(17, 24, 39);
-      wrapPdfText(doc, formData.name.trim() || 'Your Name', contentWidth).forEach(line => {
+      wrapPdfText(doc, name, contentWidth).forEach(line => {
         doc.text(line, margin, y);
-        y += 9;
+        y += 9 * scale;
       });
-      y += 1;
+      y += scale;
 
-      if (formData.title.trim()) {
+      if (title) {
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(12);
+        doc.setFontSize(12 * scale);
         doc.setTextColor(primaryR, primaryG, primaryB);
-        wrapPdfText(doc, formData.title.trim(), contentWidth).forEach(line => {
+        wrapPdfText(doc, title, contentWidth).forEach(line => {
           doc.text(line, margin, y);
-          y += 6;
+          y += 6 * scale;
         });
-        y += 1;
+        y += scale;
       }
 
-      const contact = [formData.email.trim(), formData.phone.trim()].filter(Boolean).join('  |  ');
       if (contact) {
-        doc.setFontSize(9.5);
+        doc.setFontSize(9.5 * scale);
         doc.setTextColor(100, 116, 139);
         wrapPdfText(doc, contact, contentWidth).forEach(line => {
           doc.text(line, margin, y);
-          y += 5;
+          y += 5 * scale;
         });
-        y += 2;
+        y += 2 * scale;
       }
 
       doc.setDrawColor(226, 232, 240);
       doc.setLineWidth(0.5);
       doc.line(margin, y, pageWidth - margin, y);
-      y += 9;
+      y += 9 * scale;
 
       const drawParagraph = (text: string, indent = 0, bullet = false) => {
         const lines = wrapPdfText(doc, text, contentWidth - indent);
         lines.forEach((line, index) => {
-          ensureSpace(6);
-          if (!line) { y += 2; return; }
+          ensureSpace(6 * scale);
+          if (!line) { y += 2 * scale; return; }
           if (bullet && index === 0) {
             doc.setFillColor(primaryR, primaryG, primaryB);
-            doc.circle(margin + indent - 3, y - 1, 0.7, 'F');
+            doc.circle(margin + indent - 3 * scale, y - scale, 0.7 * scale, 'F');
           }
           doc.text(line, margin + indent, y);
-          y += 5;
+          y += 5 * scale;
         });
       };
 
-      const addSection = (title: string, content: string) => {
-        if (!content.trim()) return;
-        ensureSpace(26);
+      sections.forEach(section => {
+        ensureSpace(26 * scale);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(10.5);
+        doc.setFontSize(10.5 * scale);
         doc.setTextColor(primaryR, primaryG, primaryB);
-        doc.text(title.toUpperCase(), margin, y);
+        doc.text(section.title.toUpperCase(), margin, y);
         doc.setDrawColor(primaryR, primaryG, primaryB);
         doc.setLineWidth(0.8);
-        doc.line(margin, y + 2, margin + 18, y + 2);
+        doc.line(margin, y + 2 * scale, margin + 18 * scale, y + 2 * scale);
         doc.setDrawColor(226, 232, 240);
         doc.setLineWidth(0.3);
-        doc.line(margin + 18, y + 2, pageWidth - margin, y + 2);
-        y += 8;
+        doc.line(margin + 18 * scale, y + 2 * scale, pageWidth - margin, y + 2 * scale);
+        y += 8 * scale;
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9.5);
+        doc.setFontSize(9.5 * scale);
         doc.setTextColor(51, 65, 85);
-        content.split(/\r?\n/).forEach(rawLine => {
-          const line = rawLine.trim();
-          if (!line) { y += 2; return; }
-          const isBullet = /^[-•*]\s+/.test(line);
-          drawParagraph(line.replace(/^[-•*]\s+/, ''), isBullet ? 5 : 0, isBullet);
-          y += 1.5;
+        section.lines.forEach(line => {
+          drawParagraph(line.text, line.bullet ? 5 * scale : 0, line.bullet);
+          y += 1.5 * scale;
         });
-        y += 4;
-      };
-
-      addSection('Professional Summary', formData.summary);
-      addSection('Work Experience', formData.experience);
-      addSection('Projects', [formData.projectName, formData.projectDesc].filter(Boolean).join('\n'));
-      addSection('Education', formData.education);
-      addSection('Technical Skills', formData.techSkills);
-      addSection('Soft Skills', formData.softSkills);
+        y += 4 * scale;
+      });
 
       const pageCount = doc.getNumberOfPages();
       for (let page = 1; page <= pageCount; page++) {
@@ -247,12 +272,12 @@ export function ResumeBuilderScreen() {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
         doc.setTextColor(148, 163, 184);
-        doc.text(`${formData.name.trim()}  |  Page ${page} of ${pageCount}`, margin, pageHeight - 9);
+        doc.text(`${name}  |  Page ${page} of ${pageCount}`, margin, pageHeight - 9);
         doc.text('Generated with Resume Builder AI', pageWidth - margin, pageHeight - 9, { align: 'right' });
       }
 
       doc.save(`${(formData.name || 'resume').replace(/\s+/g, '_')}_resume.pdf`);
-      addToast('PDF downloaded successfully!', 'success');
+      addToast(`PDF downloaded successfully${scale < 1 ? ' (fitted to page)' : ''}!`, 'success');
     } catch (e: any) {
       addToast(`PDF generation failed: ${e.message}`, 'error');
     } finally {
@@ -479,6 +504,34 @@ export function ResumeBuilderScreen() {
       <ToastContainer toasts={toasts} onRemove={removeToast} />
     </>
   );
+}
+
+interface ResumeLine {
+  text: string;
+  bullet: boolean;
+}
+
+interface ResumeSection {
+  title: string;
+  lines: ResumeLine[];
+}
+
+function buildResumeSections(formData: any): ResumeSection[] {
+  const toLines = (value: string): ResumeLine[] => value.split(/\r?\n/).map(raw => raw.trim()).filter(Boolean).map(text => ({
+    text: text.replace(/^[-•*]\s+/, ''),
+    bullet: /^[-•*]\s+/.test(text),
+  }));
+  const section = (title: string, value: string): ResumeSection | null => value.trim()
+    ? { title, lines: toLines(value) }
+    : null;
+  return [
+    section('Professional Summary', formData.summary),
+    section('Work Experience', formData.experience),
+    section('Projects', [formData.projectName, formData.projectDesc].filter(Boolean).join('\n')),
+    section('Education', formData.education),
+    section('Technical Skills', formData.techSkills),
+    section('Soft Skills', formData.softSkills),
+  ].filter(Boolean) as ResumeSection[];
 }
 
 function wrapPdfText(doc: any, text: string, maxWidth: number): string[] {
