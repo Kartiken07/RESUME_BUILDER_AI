@@ -130,58 +130,117 @@ export function ResumeBuilderScreen() {
     setIsGenerating(true);
     try {
       const { jsPDF } = await import('jspdf');
-      const doc = new jsPDF();
-      const colors = TEMPLATES[selectedTemplate].colors;
+      const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+      const template = TEMPLATES[selectedTemplate] || TEMPLATES[0];
+      const [primaryR, primaryG, primaryB] = colorToRgb(template.swatch);
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const margin = 18;
+      const contentWidth = pageWidth - margin * 2;
+      const bottomLimit = pageHeight - 18;
+      let y = 22;
+
+      const drawTopAccent = () => {
+        doc.setFillColor(primaryR, primaryG, primaryB);
+        doc.rect(0, 0, pageWidth, 3, 'F');
+      };
+
+      const ensureSpace = (height: number) => {
+        if (y + height <= bottomLimit) return;
+        doc.addPage();
+        drawTopAccent();
+        y = 20;
+      };
+
+      drawTopAccent();
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(26);
-      const [r1, g1, b1] = hexToRgb(colors[0]);
-      doc.setTextColor(r1, g1, b1);
-      doc.text(formData.name || 'Your Name', 40, 40);
-      if (formData.title) {
+      doc.setFontSize(24);
+      doc.setTextColor(17, 24, 39);
+      doc.text(formData.name.trim() || 'Your Name', margin, y);
+      y += 8;
+
+      if (formData.title.trim()) {
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(13);
-        const [r2, g2, b2] = hexToRgb(colors[1]);
-        doc.setTextColor(r2, g2, b2);
-        doc.text(formData.title, 40, 48);
+        doc.setFontSize(12);
+        doc.setTextColor(primaryR, primaryG, primaryB);
+        doc.text(formData.title.trim(), margin, y);
+        y += 7;
       }
-      doc.setFontSize(10);
-      doc.setTextColor(120);
-      const contact = [formData.email, formData.phone].filter(Boolean).join(' | ');
-      if (contact) doc.text(contact, 40, 56);
-      const [r3, g3, b3] = hexToRgb(colors[0]);
-      doc.setDrawColor(r3, g3, b3);
+
+      const contact = [formData.email.trim(), formData.phone.trim()].filter(Boolean).join('  |  ');
+      if (contact) {
+        doc.setFontSize(9.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(contact, margin, y);
+        y += 7;
+      }
+
+      doc.setDrawColor(226, 232, 240);
       doc.setLineWidth(0.5);
-      doc.line(40, 60, 170, 60);
-      let y = 70;
+      doc.line(margin, y, pageWidth - margin, y);
+      y += 9;
+
+      const drawParagraph = (text: string, indent = 0, bullet = false) => {
+        const lines = doc.splitTextToSize(text, contentWidth - indent) as string[];
+        lines.forEach((line, index) => {
+          ensureSpace(6);
+          if (bullet && index === 0) {
+            doc.setFillColor(primaryR, primaryG, primaryB);
+            doc.circle(margin + indent - 3, y - 1, 0.7, 'F');
+          }
+          doc.text(line, margin + indent, y);
+          y += 5;
+        });
+      };
+
       const addSection = (title: string, content: string) => {
         if (!content.trim()) return;
-        if (y > 260) { doc.addPage(); y = 40; }
+        ensureSpace(26);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(12);
-        const [r4, g4, b4] = hexToRgb(colors[0]);
-        doc.setTextColor(r4, g4, b4);
-        doc.text(title.toUpperCase(), 40, y);
-        doc.setDrawColor(r4, g4, b4);
-        doc.line(40, y + 2, 80, y + 2);
+        doc.setFontSize(10.5);
+        doc.setTextColor(primaryR, primaryG, primaryB);
+        doc.text(title.toUpperCase(), margin, y);
+        doc.setDrawColor(primaryR, primaryG, primaryB);
+        doc.setLineWidth(0.8);
+        doc.line(margin, y + 2, margin + 18, y + 2);
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.3);
+        doc.line(margin + 18, y + 2, pageWidth - margin, y + 2);
         y += 8;
+
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10);
-        doc.setTextColor(50);
-        const lines = doc.splitTextToSize(content, 150);
-        lines.forEach((line: string) => {
-          if (y > 275) { doc.addPage(); y = 40; }
-          doc.text(line, 40, y);
-          y += 5;
+        doc.setFontSize(9.5);
+        doc.setTextColor(51, 65, 85);
+        content.split(/\r?\n/).forEach(rawLine => {
+          const line = rawLine.trim();
+          if (!line) { y += 2; return; }
+          const isBullet = /^[-•*]\s+/.test(line);
+          drawParagraph(line.replace(/^[-•*]\s+/, ''), isBullet ? 5 : 0, isBullet);
+          y += 1.5;
         });
         y += 4;
       };
+
       addSection('Professional Summary', formData.summary);
       addSection('Work Experience', formData.experience);
-      if (formData.projectName || formData.projectDesc) addSection('Projects', `${formData.projectName}\n${formData.projectDesc}`);
+      addSection('Projects', [formData.projectName, formData.projectDesc].filter(Boolean).join('\n'));
       addSection('Education', formData.education);
-      if (formData.techSkills || formData.softSkills) {
-        addSection('Skills', `Technical: ${formData.techSkills}\nSoft Skills: ${formData.softSkills}`);
+      addSection('Technical Skills', formData.techSkills);
+      addSection('Soft Skills', formData.softSkills);
+
+      const pageCount = doc.getNumberOfPages();
+      for (let page = 1; page <= pageCount; page++) {
+        doc.setPage(page);
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.3);
+        doc.line(margin, pageHeight - 14, pageWidth - margin, pageHeight - 14);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(148, 163, 184);
+        doc.text(`${formData.name.trim()}  |  Page ${page} of ${pageCount}`, margin, pageHeight - 9);
+        doc.text('Generated with Resume Builder AI', pageWidth - margin, pageHeight - 9, { align: 'right' });
       }
+
       doc.save(`${(formData.name || 'resume').replace(/\s+/g, '_')}_resume.pdf`);
       addToast('PDF downloaded successfully!', 'success');
     } catch (e: any) {
@@ -193,7 +252,14 @@ export function ResumeBuilderScreen() {
 
   const downloadDocx = () => {
     if (!formData.name.trim()) { addToast('Please enter your name first.', 'error'); return; }
-    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:Calibri,sans-serif;font-size:10pt;color:#333;}h1{font-size:22pt;color:#0078D4;margin:0 0 4pt 0;}h2{font-size:11pt;color:#555;margin:0 0 8pt 0;font-weight:normal;}</style></head><body><h1>${formData.name || 'Your Name'}</h1>${formData.title ? `<h2>${formData.title}</h2>` : ''}<p>${formData.email} ${formData.phone ? '| ' + formData.phone : ''}</p><hr><p style="margin-top:16pt"><b style="color:#0078D4">PROFESSIONAL SUMMARY</b></p><p>${formData.summary}</p><p style="margin-top:16pt"><b style="color:#0078D4">EXPERIENCE</b></p><p>${formData.experience}</p><p style="margin-top:16pt"><b style="color:#0078D4">EDUCATION</b></p><p>${formData.education}</p><p style="margin-top:16pt"><b style="color:#0078D4">SKILLS</b></p><p>Technical: ${formData.techSkills}</p><p>Soft Skills: ${formData.softSkills}</p></body></html>`;
+    const template = TEMPLATES[selectedTemplate] || TEMPLATES[0];
+    const primary = template.swatch;
+    const contact = [formData.email.trim(), formData.phone.trim()].filter(Boolean).join('  |  ');
+    const wordSection = (title: string, value: string) => value.trim()
+      ? `<div class="section"><div class="section-title">${title.toUpperCase()}</div><div class="section-body">${multilineHtml(value)}</div></div>`
+      : '';
+    const projects = [formData.projectName, formData.projectDesc].filter(Boolean).join('\n');
+    const html = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>@page{size:A4;margin:18mm;}body{font-family:Calibri,Arial,sans-serif;font-size:10.5pt;line-height:1.45;color:#334155;}h1{font-size:24pt;color:#111827;margin:0 0 4pt;}h2{font-size:12pt;color:${primary};margin:0 0 4pt;font-weight:normal;}p.contact{font-size:9.5pt;color:#64748B;margin:0 0 10pt;}hr.rule{border:0;border-top:1px solid #E2E8F0;margin:0 0 14pt;}.section{margin:0 0 12pt;}.section-title{font-size:10.5pt;font-weight:bold;color:${primary};text-transform:uppercase;border-bottom:1px solid #E2E8F0;padding-bottom:3pt;margin-bottom:6pt;letter-spacing:1px;}.section-body{white-space:normal;}</style></head><body><h1>${escapeHtml(formData.name.trim() || 'Your Name')}</h1>${formData.title.trim() ? `<h2>${escapeHtml(formData.title.trim())}</h2>` : ''}${contact ? `<p class="contact">${escapeHtml(contact)}</p>` : ''}<hr class="rule" />${wordSection('Professional Summary', formData.summary)}${wordSection('Experience', formData.experience)}${wordSection('Projects', projects)}${wordSection('Education', formData.education)}${wordSection('Technical Skills', formData.techSkills)}${wordSection('Soft Skills', formData.softSkills)}</body></html>`;
     const blob = new Blob([html], { type: 'application/msword' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -405,11 +471,27 @@ export function ResumeBuilderScreen() {
   );
 }
 
-function hexToRgb(hex: string): [number, number, number] {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  return [r, g, b];
+function colorToRgb(color: string): [number, number, number] {
+  if (color.startsWith('#')) {
+    const hex = color.slice(1);
+    const full = hex.length === 3 ? hex.split('').map(char => char + char).join('') : hex;
+    return [
+      parseInt(full.slice(0, 2), 16) || 0,
+      parseInt(full.slice(2, 4), 16) || 0,
+      parseInt(full.slice(4, 6), 16) || 0,
+    ];
+  }
+  const values = (color.match(/[\d.]+/g) || []).map(Number);
+  return [values[0] || 0, values[1] || 0, values[2] || 0];
+}
+
+function escapeHtml(value: string): string {
+  const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return value.replace(/[&<>"']/g, char => entities[char]);
+}
+
+function multilineHtml(value: string): string {
+  return escapeHtml(value).replace(/\r?\n/g, '<br />');
 }
 
 function ResumePreviewCard({ templateIndex, formData }: { templateIndex: number; formData: any }) {
