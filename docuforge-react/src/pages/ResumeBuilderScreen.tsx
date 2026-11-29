@@ -1,30 +1,45 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AnimatedGradientBackground } from '../components/common/AnimatedGradientBackground';
+import { useEffect, useState } from 'react';
+import type { ChangeEvent } from 'react';
+import {
+  AlertCircle,
+  Award,
+  Briefcase,
+  CheckCircle,
+  Code,
+  Download,
+  Eye,
+  FileDown,
+  FileText,
+  Mail,
+  Phone,
+  Sparkles,
+  TrendingUp,
+  Upload,
+  User,
+  Zap,
+} from 'lucide-react';
+import { AppShell } from '../components/layout/AppShell';
+import { SurfaceCard } from '../components/ui/SurfaceCard';
+import { Button } from '../components/ui/Button';
+import { Field } from '../components/ui/Field';
+import { UploadZone } from '../components/ui/UploadZone';
+import { SectionTitle } from '../components/ui/SectionTitle';
 import { GlassCard } from '../components/common/GlassCard';
-import { GlassTextField } from '../components/common/GlassTextField';
-import { SectionHeader } from '../components/common/SectionHeader';
+import { ToastContainer } from '../components/common/Toast';
 import { useTaskManager } from '../hooks/useTaskManager';
 import { useToast } from '../hooks/useToast';
-import { ToastContainer } from '../components/common/Toast';
 import { COLORS } from '../constants';
 import { extractPdfText, parseResume, improveField, checkAtsScore } from '../services/aiService';
-import {
-  Upload, Sparkles, User, Mail, Phone, Briefcase,
-  FileText, Code, Award, Download, FileDown, CheckCircle,
-  AlertCircle, TrendingUp, Zap, ChevronLeft
-} from 'lucide-react';
 
 const TEMPLATES = [
-  { name: 'Modern', colors: [COLORS.accentCyan, COLORS.accentViolet] },
-  { name: 'Classic', colors: [COLORS.accentBlue, COLORS.accentCyan] },
-  { name: 'Minimal', colors: [COLORS.textSecondary, COLORS.textTertiary] },
-  { name: 'Creative', colors: [COLORS.accentPink, COLORS.accentOrange] },
-  { name: 'Elegant', colors: ['#D4AF37', '#1E1E2C'] },
+  { name: 'Modern', colors: [COLORS.accentCyan, COLORS.accentViolet], swatch: '#2563EB' },
+  { name: 'Classic', colors: [COLORS.accentBlue, COLORS.accentCyan], swatch: '#0F766E' },
+  { name: 'Minimal', colors: [COLORS.textSecondary, COLORS.textTertiary], swatch: '#64748B' },
+  { name: 'Creative', colors: [COLORS.accentPink, COLORS.accentOrange], swatch: '#DB2777' },
+  { name: 'Elegant', colors: ['#D4AF37', '#1E1E2C'], swatch: '#B8860B' },
 ];
 
 export function ResumeBuilderScreen() {
-  const navigate = useNavigate();
   const { reset } = useTaskManager();
   const { toasts, addToast, removeToast } = useToast();
 
@@ -46,54 +61,56 @@ export function ResumeBuilderScreen() {
     const handleResize = () => setWindowWidth(window.innerWidth);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  }, [reset]);
 
   const updateField = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
-  const pickAndParseResume = async () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.txt,.pdf';
-    input.onchange = async (e: any) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      setIsAutoFilling(true);
-      try {
-        let resumeText = '';
-        if (file.name.endsWith('.pdf')) {
-          resumeText = await extractPdfText(file, file.name);
-        } else {
-          resumeText = await file.text();
-        }
-        if (!resumeText.trim() || resumeText.trim().length < 10) {
-          addToast('File appears empty or too short.', 'error');
-          return;
-        }
-        const parsed = await parseResume(resumeText);
-        setFormData({
-          name: parsed.name || '',
-          email: parsed.email || '',
-          phone: parsed.phone || '',
-          title: parsed.jobTitle || '',
-          summary: parsed.summary || '',
-          experience: parsed.experience || '',
-          education: parsed.education || '',
-          projectName: parsed.projectName || '',
-          projectDesc: parsed.projectDesc || '',
-          techSkills: parsed.techSkills || '',
-          softSkills: parsed.softSkills || '',
-        });
-        const hasData = parsed.name || parsed.email || parsed.jobTitle;
-        addToast(hasData ? 'Resume parsed and fields filled!' : 'AI could not extract data.', hasData ? 'success' : 'info');
-      } catch (e: any) {
-        addToast(`AI parsing failed: ${e.message}`, 'error');
-      } finally {
-        setIsAutoFilling(false);
+  const handleChange = (field: string) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    updateField(field, event.target.value);
+  };
+
+  const parseResumeFile = async (file: File) => {
+    setIsAutoFilling(true);
+    try {
+      let resumeText = '';
+      if (file.name.endsWith('.pdf')) {
+        resumeText = await extractPdfText(file, file.name);
+      } else {
+        resumeText = await file.text();
       }
-    };
-    input.click();
+      if (!resumeText.trim() || resumeText.trim().length < 10) {
+        addToast('File appears empty or too short.', 'error');
+        return;
+      }
+      const parsed = await parseResume(resumeText);
+      setFormData({
+        name: parsed.name || '',
+        email: parsed.email || '',
+        phone: parsed.phone || '',
+        title: parsed.jobTitle || '',
+        summary: parsed.summary || '',
+        experience: parsed.experience || '',
+        education: parsed.education || '',
+        projectName: parsed.projectName || '',
+        projectDesc: parsed.projectDesc || '',
+        techSkills: parsed.techSkills || '',
+        softSkills: parsed.softSkills || '',
+      });
+      const hasData = parsed.name || parsed.email || parsed.jobTitle;
+      addToast(hasData ? 'Resume parsed and fields filled!' : 'AI could not extract data.', hasData ? 'success' : 'info');
+    } catch (e: any) {
+      addToast(`AI parsing failed: ${e.message}`, 'error');
+    } finally {
+      setIsAutoFilling(false);
+    }
+  };
+
+  const handleUploadedFiles = (files: FileList | File[] | null) => {
+    if (!files) return;
+    const file = Array.isArray(files) ? files[0] : files[0];
+    if (file) void parseResumeFile(file);
   };
 
   const improve = async (fieldType: string, currentValue: string) => {
@@ -205,192 +222,186 @@ export function ResumeBuilderScreen() {
   };
 
   const isDesktop = windowWidth > 900;
-  const isTablet = windowWidth <= 900 && windowWidth >= 600;
 
   const AiImproveButton = ({ fieldType }: { fieldType: string }) => (
     <button
+      type="button"
       onClick={() => improve(fieldType, (formData as any)[fieldType === 'projectDesc' ? 'projectDesc' : fieldType])}
-      className="w-9 h-9 rounded-[10px] flex items-center justify-center transition-all hover:scale-110"
-      style={{
-        background: `linear-gradient(135deg, ${COLORS.accentViolet}33, ${COLORS.accentCyan}1A)`,
-        border: `1px solid ${COLORS.accentViolet}4D`,
-      }}
+      className="icon-button bg-violet-50 text-violet-600 border-violet-200 hover:bg-violet-100"
+      aria-label={`Improve ${fieldType} with AI`}
     >
-      <Sparkles size={16} color={COLORS.accentViolet} />
+      <Sparkles size={15} />
     </button>
   );
 
   return (
-    <AnimatedGradientBackground>
-      <div className="min-h-screen">
-        {/* AppBar */}
-        <div className="flex items-center gap-4 px-5 py-4">
-          <button onClick={() => navigate(-1)} className="p-2 rounded-xl transition-colors hover:bg-white/5">
-            <ChevronLeft size={24} color={COLORS.textPrimary} />
-          </button>
-          <h1 className="text-xl font-semibold" style={{ fontFamily: "'Outfit', sans-serif" }}>AI Resume Builder</h1>
-        </div>
+    <>
+      <AppShell
+        wide
+        backTo="/"
+        eyebrow="AI workspace"
+        title="Resume Builder"
+        subtitle="Import an old resume, refine every section, and export a polished document."
+        actions={
+          <>
+            <Button variant="secondary" icon={<TrendingUp size={16} />} onClick={checkAts} loading={isCheckingAts}>
+              Check ATS
+            </Button>
+            <Button icon={<Download size={16} />} onClick={downloadPdf} loading={isGenerating}>
+              Download PDF
+            </Button>
+          </>
+        }
+      >
+        <SurfaceCard className="mb-5">
+          <SectionTitle
+            title="Choose a template"
+            description="Templates change both the preview and the downloaded PDF."
+            icon={<Sparkles size={18} />}
+          />
+          <div className="template-grid">
+            {TEMPLATES.map((template, index) => (
+              <button
+                key={template.name}
+                type="button"
+                className={`template-card ${index === selectedTemplate ? 'template-card-active' : ''}`}
+                onClick={() => setSelectedTemplate(index)}
+                style={{ borderColor: index === selectedTemplate ? template.swatch : undefined }}
+              >
+                <span className="template-glyph" style={{ background: `${template.swatch}18`, color: template.swatch }}>
+                  {['✦', '¶', '—', '✎', '◆'][index]}
+                </span>
+                <span className="template-name">{template.name}</span>
+              </button>
+            ))}
+          </div>
+        </SurfaceCard>
 
-        <div className="px-5 pb-10 max-w-[1400px] mx-auto">
-          {/* Template Selector */}
-          <div className="mb-6 animate-fade-in-up">
-            <p className="text-[17px] font-semibold mb-3 pl-1" style={{ fontFamily: "'Outfit', sans-serif", color: COLORS.textPrimary }}>
-              Choose Template
-            </p>
-            <div className="flex gap-3.5 overflow-x-auto pb-2">
-              {TEMPLATES.map((t, i) => (
-                <button
-                  key={i}
-                  onClick={() => setSelectedTemplate(i)}
-                  className="flex-shrink-0 w-[110px] py-5 rounded-2xl flex flex-col items-center gap-2 transition-all duration-300"
-                  style={{
-                    background: `linear-gradient(135deg, ${t.colors[0]}${i === selectedTemplate ? '33' : '14'}, ${t.colors[1]}${i === selectedTemplate ? '1F' : '0A'})`,
-                    border: `${i === selectedTemplate ? 2 : 1}px solid ${i === selectedTemplate ? t.colors[0] + '99' : 'rgba(255,255,255,0.15)'}`,
-                    boxShadow: i === selectedTemplate ? `0 0 16px ${t.colors[0]}33` : 'none',
-                  }}
-                >
-                  <span style={{ color: i === selectedTemplate ? t.colors[0] : COLORS.textTertiary, fontSize: 24 }}>
-                    {['✦', '📖', '⬜', '🎨', '💎'][i]}
-                  </span>
-                  <span className="text-xs" style={{
-                    fontWeight: i === selectedTemplate ? 600 : 400,
-                    color: i === selectedTemplate ? t.colors[0] : COLORS.textTertiary,
-                  }}>
-                    {t.name}
-                  </span>
-                </button>
-              ))}
-            </div>
+        <SurfaceCard className="mb-5">
+          <SectionTitle
+            title="Import an existing resume"
+            description="Upload a TXT or PDF and AI will fill in the fields for you."
+            icon={<Upload size={18} />}
+          />
+          <UploadZone
+            accept=".txt,.pdf"
+            multiple={false}
+            disabled={isAutoFilling}
+            title={isAutoFilling ? 'AI is parsing your resume...' : 'Drop your old resume here'}
+            description="Supports TXT and PDF formats"
+            buttonLabel={isAutoFilling ? 'Parsing...' : 'Choose a resume'}
+            icon={isAutoFilling ? <Sparkles size={26} className="animate-pulse" /> : <Upload size={26} />}
+            onFiles={handleUploadedFiles}
+          />
+        </SurfaceCard>
+
+        <div className={isDesktop ? 'resume-layout' : 'resume-layout resume-layout-stacked'}>
+          <div className="resume-form-stack">
+            <SurfaceCard>
+              <SectionTitle title="Personal details" description="Start with the information recruiters see first." icon={<User size={18} />} />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
+                <Field label="Full name" placeholder="Arjun Mehta" prefix={<User size={16} />} value={formData.name} onChange={handleChange('name')} />
+                <Field label="Job title" placeholder="Senior Flutter Developer" prefix={<Briefcase size={16} />} value={formData.title} onChange={handleChange('title')} />
+                <Field label="Email" placeholder="arjun@email.com" prefix={<Mail size={16} />} value={formData.email} onChange={handleChange('email')} />
+                <Field label="Phone" placeholder="+91 98765 43210" prefix={<Phone size={16} />} value={formData.phone} onChange={handleChange('phone')} />
+              </div>
+              <div className="mt-4">
+                <Field
+                  label="Professional summary"
+                  placeholder="Brief overview of your career..."
+                  multiline
+                  rows={4}
+                  value={formData.summary}
+                  onChange={handleChange('summary')}
+                  suffix={<AiImproveButton fieldType="summary" />}
+                />
+              </div>
+
+              <div className="divider" />
+
+              <SectionTitle title="Experience & education" description="Highlight the path that got you here." icon={<FileText size={18} />} />
+              <div className="grid grid-cols-1 gap-4 mt-5">
+                <Field
+                  label="Experience"
+                  placeholder="• Role @ Company (Year-Year)"
+                  multiline
+                  rows={5}
+                  value={formData.experience}
+                  onChange={handleChange('experience')}
+                  suffix={<AiImproveButton fieldType="experience" />}
+                />
+                <Field
+                  label="Education"
+                  placeholder="Degree — Institution (Year)"
+                  value={formData.education}
+                  onChange={handleChange('education')}
+                  suffix={<AiImproveButton fieldType="education" />}
+                />
+              </div>
+
+              <div className="divider" />
+
+              <SectionTitle title="Projects" description="Show the work you are proudest of." icon={<Code size={18} />} />
+              <div className="grid grid-cols-1 gap-4 mt-5">
+                <Field label="Project name" placeholder="DocuForge Smart Document Suite" value={formData.projectName} onChange={handleChange('projectName')} />
+                <Field
+                  label="Project description"
+                  placeholder="Describe your responsibilities..."
+                  multiline
+                  rows={4}
+                  value={formData.projectDesc}
+                  onChange={handleChange('projectDesc')}
+                  suffix={<AiImproveButton fieldType="projectDesc" />}
+                />
+              </div>
+
+              <div className="divider" />
+
+              <SectionTitle title="Skills" description="Balance your technical toolkit with soft skills." icon={<Award size={18} />} />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
+                <Field
+                  label="Technical skills"
+                  placeholder="Flutter, Dart, REST APIs..."
+                  value={formData.techSkills}
+                  onChange={handleChange('techSkills')}
+                  suffix={<AiImproveButton fieldType="techSkills" />}
+                />
+                <Field
+                  label="Soft skills"
+                  placeholder="Communication, Leadership..."
+                  value={formData.softSkills}
+                  onChange={handleChange('softSkills')}
+                  suffix={<AiImproveButton fieldType="softSkills" />}
+                />
+              </div>
+
+              <div className="divider" />
+
+              <div className="resume-actions">
+                <Button variant="secondary" fullWidth icon={<TrendingUp size={16} />} onClick={checkAts} loading={isCheckingAts}>
+                  Check ATS score
+                </Button>
+                <Button fullWidth icon={<Download size={16} />} onClick={downloadPdf} loading={isGenerating}>
+                  Download as PDF
+                </Button>
+                <Button variant="ghost" fullWidth icon={<FileDown size={16} />} onClick={downloadDocx}>
+                  Download as DOC
+                </Button>
+              </div>
+              {atsResult && <AtsScoreCard result={atsResult} />}
+            </SurfaceCard>
           </div>
 
-          {/* Upload Zone */}
-          <GlassCard padding="0" className="mb-6 animate-fade-in-up" style={{ animationDelay: '50ms' }}>
-            <div
-              onClick={!isAutoFilling ? pickAndParseResume : undefined}
-              className="p-7 text-center cursor-pointer transition-colors hover:bg-white/[0.02]"
-              style={{ border: `1.5px dashed ${COLORS.accentCyan}66`, borderRadius: 24 }}
-            >
-              {isAutoFilling ? (
-                <div className="w-8 h-8 border-2 border-t-transparent rounded-full animate-spin mx-auto" style={{ borderColor: `${COLORS.accentCyan} transparent`, borderTopColor: 'transparent' }} />
-              ) : (
-                <div className="w-[52px] h-[52px] rounded-full mx-auto flex items-center justify-center mb-3"
-                  style={{ backgroundColor: `${COLORS.accentCyan}1A`, border: `1px solid ${COLORS.accentCyan}40` }}>
-                  <Upload size={26} color={`${COLORS.accentCyan}CC`} />
-                </div>
-              )}
-              <p className="text-[15px] font-medium" style={{ color: COLORS.textPrimary }}>
-                {isAutoFilling ? 'AI is parsing your resume...' : 'Drop your old resume to auto-fill'}
-              </p>
-              <p className="text-xs mt-1.5" style={{ color: COLORS.textTertiary }}>Supports TXT and PDF formats</p>
-            </div>
-          </GlassCard>
-
-          {/* Split Layout */}
-          <div className={isDesktop ? 'flex gap-5' : isTablet ? 'flex gap-4' : 'flex flex-col gap-5'}>
-            {/* Form */}
-            <div className={isDesktop ? 'flex-[6]' : isTablet ? 'flex-[5]' : ''}>
-              <GlassCard className="animate-fade-in-up" style={{ animationDelay: '200ms' }}>
-                <SectionHeader title="Personal Details" subtitle="Specify your basic contact details" prefixIcon={<User size={18} />} />
-
-                <div className="mt-4 space-y-4">
-                  <GlassTextField label="Full Name" hint="e.g. Arjun Mehta" prefixIcon={<User size={18} />}
-                    value={formData.name} onChange={e => updateField('name', e.target.value)} />
-                  <GlassTextField label="Email" hint="arjun@email.com" prefixIcon={<Mail size={18} />}
-                    value={formData.email} onChange={e => updateField('email', e.target.value)} />
-                  <GlassTextField label="Phone" hint="+91 98765 43210" prefixIcon={<Phone size={18} />}
-                    value={formData.phone} onChange={e => updateField('phone', e.target.value)} />
-                  <GlassTextField label="Job Title" hint="Senior Flutter Developer" prefixIcon={<Briefcase size={18} />}
-                    value={formData.title} onChange={e => updateField('title', e.target.value)} />
-                  <GlassTextField label="Professional Summary" hint="Brief overview of your career..."
-                    value={formData.summary} onChange={e => updateField('summary', e.target.value)}
-                    suffixIcon={<AiImproveButton fieldType="summary" />} />
-                </div>
-
-                <div className="h-px my-7" style={{ background: `linear-gradient(90deg, transparent, ${COLORS.glassBorder}, transparent)` }} />
-
-                <SectionHeader title="Work Experience & Education" subtitle="Highlight your career path" prefixIcon={<FileText size={18} />} />
-                <div className="mt-4 space-y-4">
-                  <GlassTextField label="Experience" hint="• Role @ Company (Year-Year)"
-                    value={formData.experience} onChange={e => updateField('experience', e.target.value)}
-                    suffixIcon={<AiImproveButton fieldType="experience" />} />
-                  <GlassTextField label="Education" hint="Degree — Institution (Year)"
-                    value={formData.education} onChange={e => updateField('education', e.target.value)}
-                    suffixIcon={<AiImproveButton fieldType="education" />} />
-                </div>
-
-                <div className="h-px my-7" style={{ background: `linear-gradient(90deg, transparent, ${COLORS.glassBorder}, transparent)` }} />
-
-                <SectionHeader title="Projects" subtitle="Feature your key project achievements" prefixIcon={<Code size={18} />} />
-                <div className="mt-4 space-y-4">
-                  <GlassTextField label="Project Name" hint="e.g. DocuForge Smart Document Suite" prefixIcon={<FileText size={18} />}
-                    value={formData.projectName} onChange={e => updateField('projectName', e.target.value)} />
-                  <GlassTextField label="Project Description" hint="Describe your responsibilities..."
-                    value={formData.projectDesc} onChange={e => updateField('projectDesc', e.target.value)}
-                    suffixIcon={<AiImproveButton fieldType="projectDesc" />} />
-                </div>
-
-                <div className="h-px my-7" style={{ background: `linear-gradient(90deg, transparent, ${COLORS.glassBorder}, transparent)` }} />
-
-                <SectionHeader title="Skills" subtitle="Detail your engineering tools and soft credentials" prefixIcon={<Award size={18} />} />
-                <div className="mt-4 space-y-4">
-                  <GlassTextField label="Technical Skills" hint="Flutter, Dart, Riverpod, REST APIs..."
-                    value={formData.techSkills} onChange={e => updateField('techSkills', e.target.value)}
-                    suffixIcon={<AiImproveButton fieldType="techSkills" />} />
-                  <GlassTextField label="Soft Skills" hint="Communication, Teamwork, Leadership..."
-                    value={formData.softSkills} onChange={e => updateField('softSkills', e.target.value)}
-                    suffixIcon={<AiImproveButton fieldType="softSkills" />} />
-                </div>
-
-                <div className="mt-7 space-y-3">
-                  <button
-                    onClick={checkAts}
-                    disabled={isCheckingAts}
-                    className="w-full flex items-center justify-center gap-2 py-4 rounded-[20px] font-medium text-[15px] transition-all"
-                    style={{
-                      border: `1px solid ${COLORS.accentCyan}66`,
-                      color: COLORS.accentCyan,
-                      background: 'transparent',
-                    }}
-                  >
-                    {isCheckingAts ? (
-                      <div className="w-[18px] h-[18px] border-2 rounded-full animate-spin" style={{ borderColor: `${COLORS.accentCyan} transparent borderTopColor: transparent` }} />
-                    ) : <TrendingUp size={18} />}
-                    {isCheckingAts ? 'Analyzing ATS Score...' : 'Check ATS Score'}
-                  </button>
-
-                  {atsResult && <AtsScoreCard result={atsResult} />}
-
-                  <button
-                    onClick={downloadPdf}
-                    disabled={isGenerating}
-                    className="w-full flex items-center justify-center gap-2 py-4 rounded-[20px] font-semibold text-[15px]"
-                    style={{ backgroundColor: COLORS.accentCyan, color: COLORS.bgDark }}
-                  >
-                    {isGenerating ? (
-                      <div className="w-[18px] h-[18px] border-2 border-[#0A0E21] border-t-transparent rounded-full animate-spin" />
-                    ) : <Download size={18} />}
-                    {isGenerating ? 'Generating...' : 'Download as PDF'}
-                  </button>
-                  <button
-                    onClick={downloadDocx}
-                    className="w-full flex items-center justify-center gap-2 py-4 rounded-[20px] font-medium text-[15px] transition-all"
-                    style={{ border: `1px solid ${COLORS.accentCyan}66`, color: COLORS.accentCyan, background: 'transparent' }}
-                  >
-                    <FileDown size={18} /> Download as DOC
-                  </button>
-                </div>
-              </GlassCard>
-            </div>
-
-            {/* Preview */}
-            <div className={isDesktop ? 'flex-[5]' : isTablet ? 'flex-[4]' : ''}>
+          <div className="resume-preview-column">
+            <div className="preview-stage">
+              <p className="preview-stage-caption"><Eye size={13} /> Live preview · {TEMPLATES[selectedTemplate].name}</p>
               <ResumePreviewCard templateIndex={selectedTemplate} formData={formData} />
             </div>
           </div>
         </div>
-      </div>
+      </AppShell>
       <ToastContainer toasts={toasts} onRemove={removeToast} />
-    </AnimatedGradientBackground>
+    </>
   );
 }
 
@@ -468,44 +479,39 @@ function AtsScoreCard({ result }: { result: any }) {
   const suggestions = result.suggestions || [];
   const feedback = result.overallFeedback || '';
 
-  let scoreColor: string = COLORS.accentPink;
+  let scoreColor = '#E11D48';
   let scoreLabel = 'Poor';
-  if (score >= 80) { scoreColor = COLORS.accentGreen; scoreLabel = 'Excellent'; }
-  else if (score >= 60) { scoreColor = COLORS.accentCyan; scoreLabel = 'Good'; }
-  else if (score >= 40) { scoreColor = COLORS.accentOrange; scoreLabel = 'Needs Work'; }
+  if (score >= 80) { scoreColor = '#059669'; scoreLabel = 'Excellent'; }
+  else if (score >= 60) { scoreColor = '#2563EB'; scoreLabel = 'Good'; }
+  else if (score >= 40) { scoreColor = '#D97706'; scoreLabel = 'Needs Work'; }
 
   return (
-    <GlassCard borderGradient={[scoreColor, COLORS.accentViolet]} className="animate-scale-in">
-      <div className="flex items-center gap-5">
-        <div className="relative w-20 h-20 flex-shrink-0">
-          <svg viewBox="0 0 80 80" className="w-full h-full -rotate-90">
-            <circle cx="40" cy="40" r="35" fill="none" stroke={COLORS.glassFill} strokeWidth="7" />
-            <circle cx="40" cy="40" r="35" fill="none" stroke={scoreColor} strokeWidth="7"
-              strokeLinecap="round" strokeDasharray={`${(score / 100) * 220} 220`} />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-[26px] font-extrabold" style={{ color: scoreColor }}>{score}</span>
-            <span className="text-[11px] font-medium" style={{ color: COLORS.textTertiary }}>/100</span>
+    <SurfaceCard className="ats-card">
+      <div className="ats-score-head">
+        <div className="ats-score-ring" style={{ background: `conic-gradient(${scoreColor} ${score}%, #E8EDF5 0)` }}>
+          <div className="ats-score-ring-inner">
+            <strong style={{ color: scoreColor }}>{score}</strong>
+            <span>/100</span>
           </div>
         </div>
-        <div className="flex-1">
-          <p className="text-[13px] font-medium" style={{ color: COLORS.textSecondary }}>ATS Compatibility</p>
-          <p className="text-xl font-bold" style={{ fontFamily: "'Outfit', sans-serif", color: scoreColor }}>{scoreLabel}</p>
-          <p className="text-[11px] mt-1 line-clamp-2" style={{ color: COLORS.textTertiary, lineHeight: 1.4 }}>{feedback}</p>
+        <div>
+          <p className="text-[12px] font-semibold text-[var(--muted)]">ATS compatibility</p>
+          <p className="ats-score-label" style={{ color: scoreColor }}>{scoreLabel}</p>
+          {feedback && <p className="ats-feedback">{feedback}</p>}
         </div>
       </div>
 
       {Object.keys(breakdown).length > 0 && (
-        <div className="mt-5">
-          <p className="text-[13px] font-semibold mb-2" style={{ color: COLORS.textPrimary }}>Score Breakdown</p>
+        <div className="ats-breakdown">
+          <p className="ats-subtitle">Score breakdown</p>
           {Object.entries(breakdown).map(([key, val]: [string, any]) => (
-            <div key={key} className="mb-2">
-              <div className="flex justify-between text-xs mb-1">
-                <span style={{ color: COLORS.textSecondary }}>{key[0].toUpperCase() + key.slice(1)}</span>
-                <span style={{ color: COLORS.textTertiary }}>{Math.round(val)}/25</span>
+            <div key={key} className="ats-breakdown-row">
+              <div className="ats-breakdown-copy">
+                <span>{key[0].toUpperCase() + key.slice(1)}</span>
+                <span>{Math.round(val)}/25</span>
               </div>
-              <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: COLORS.glassFill }}>
-                <div className="h-full rounded-full" style={{ width: `${(val / 25) * 100}%`, backgroundColor: scoreColor }} />
+              <div className="progress-track">
+                <div className="progress-fill" style={{ width: `${(val / 25) * 100}%`, background: scoreColor }} />
               </div>
             </div>
           ))}
@@ -513,43 +519,25 @@ function AtsScoreCard({ result }: { result: any }) {
       )}
 
       {strengths.length > 0 && (
-        <div className="mt-3">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold mb-1" style={{ color: COLORS.accentGreen }}>
-            <CheckCircle size={14} /> Strengths
-          </p>
-          {strengths.map((s: string, i: number) => (
-            <p key={i} className="text-xs mb-1 flex gap-2" style={{ color: COLORS.textSecondary, lineHeight: 1.4 }}>
-              <span style={{ color: COLORS.accentGreen }}>✓</span> {s}
-            </p>
-          ))}
+        <div className="ats-section">
+          <p className="ats-subtitle ats-strengths"><CheckCircle size={14} /> Strengths</p>
+          {strengths.map((s: string, i: number) => <p key={i} className="ats-line">✓ {s}</p>)}
         </div>
       )}
 
       {weaknesses.length > 0 && (
-        <div className="mt-3">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold mb-1" style={{ color: COLORS.accentPink }}>
-            <AlertCircle size={14} /> Weaknesses
-          </p>
-          {weaknesses.map((w: string, i: number) => (
-            <p key={i} className="text-xs mb-1 flex gap-2" style={{ color: COLORS.textSecondary, lineHeight: 1.4 }}>
-              <span style={{ color: COLORS.accentPink }}>✗</span> {w}
-            </p>
-          ))}
+        <div className="ats-section">
+          <p className="ats-subtitle ats-weaknesses"><AlertCircle size={14} /> Weaknesses</p>
+          {weaknesses.map((w: string, i: number) => <p key={i} className="ats-line">✗ {w}</p>)}
         </div>
       )}
 
       {suggestions.length > 0 && (
-        <div className="mt-3">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold mb-1" style={{ color: COLORS.accentCyan }}>
-            <Zap size={14} /> Suggestions
-          </p>
-          {suggestions.map((s: string, i: number) => (
-            <p key={i} className="text-xs mb-1 flex gap-2" style={{ color: COLORS.textSecondary, lineHeight: 1.4 }}>
-              <span style={{ color: COLORS.accentCyan }}>→</span> {s}
-            </p>
-          ))}
+        <div className="ats-section">
+          <p className="ats-subtitle ats-suggestions"><Zap size={14} /> Suggestions</p>
+          {suggestions.map((s: string, i: number) => <p key={i} className="ats-line">→ {s}</p>)}
         </div>
       )}
-    </GlassCard>
+    </SurfaceCard>
   );
 }

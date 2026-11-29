@@ -1,15 +1,32 @@
-import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AnimatedGradientBackground } from '../components/common/AnimatedGradientBackground';
-import { GlassCard } from '../components/common/GlassCard';
-import { GlassLoadingSpinner } from '../components/common/GlassLoadingSpinner';
-import { AnimatedUploadButton } from '../components/common/AnimatedUploadButton';
-import { DocumentPreviewCard } from '../components/common/DocumentPreviewCard';
+import { useState, useEffect } from 'react';
+import { AppShell } from '../components/layout/AppShell';
+import { SurfaceCard } from '../components/ui/SurfaceCard';
+import { Button } from '../components/ui/Button';
+import { UploadZone } from '../components/ui/UploadZone';
+import { SectionTitle } from '../components/ui/SectionTitle';
 import { useTaskManager } from '../hooks/useTaskManager';
 import { useToast } from '../hooks/useToast';
 import { ToastContainer } from '../components/common/Toast';
 import { COLORS } from '../constants';
-import { ChevronLeft, ArrowRight, Upload, FileText } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Download,
+  FileText,
+  Loader2,
+  Maximize2,
+  Package,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  Type,
+  UploadCloud,
+  Waves,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 
 const ALL_FORMATS = ['PDF', 'Word', 'Excel', 'Images', 'Text', 'JPG', 'PNG', 'WebP', 'BMP', 'TIFF', 'GIF'];
 
@@ -36,16 +53,14 @@ const FORMAT_ICONS: Record<string, string> = {
 };
 
 const MODES = [
-  { icon: '↔', label: 'Convert' },
-  { icon: '📦', label: 'Compress' },
-  { icon: '✨', label: 'Enhance' },
+  { icon: <RefreshCw size={19} />, label: 'Convert' },
+  { icon: <Package size={19} />, label: 'Compress' },
+  { icon: <Sparkles size={19} />, label: 'Enhance' },
 ];
 
 export function FormatConverterScreen() {
-  const navigate = useNavigate();
   const { task, loading, error, reset, uploadFile, isPending, isCompleted, isFailed } = useTaskManager();
   const { toasts, removeToast } = useToast();
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [mode, setMode] = useState(0);
   const [fromFormat, setFromFormat] = useState('Word');
@@ -53,10 +68,10 @@ export function FormatConverterScreen() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [enhanceOptions, setEnhanceOptions] = useState({ sharpen: true, upscale: false, denoise: false });
 
-  useEffect(() => { reset(); }, []);
+  useEffect(() => { reset(); }, [reset]);
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleFileSelect = (files: FileList | File[] | null) => {
+    const file = Array.from(files ?? [])[0];
     if (file) setSelectedFile(file);
   };
 
@@ -82,204 +97,310 @@ export function FormatConverterScreen() {
   };
 
   return (
-    <AnimatedGradientBackground>
-      <div className="min-h-screen">
-        <div className="flex items-center gap-4 px-5 py-4">
-          <button onClick={() => navigate(-1)} className="p-2 rounded-xl hover:bg-white/5"><ChevronLeft size={24} color={COLORS.textPrimary} /></button>
-          <h1 className="text-xl font-semibold" style={{ fontFamily: "'Outfit', sans-serif" }}>Format Converter</h1>
-        </div>
+    <AppShell
+      backTo="/"
+      eyebrow="Document tools"
+      title="Format Converter"
+      subtitle="Convert, compress, and enhance documents in one place."
+      actions={<span className="chip chip-primary">3 modes</span>}
+    >
+      <div className="space-y-5">
+        <SurfaceCard padded={false} className="grid grid-cols-3 gap-2 p-2">
+          {MODES.map((m, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => { setMode(i); reset(); setSelectedFile(null); }}
+              className={`flex flex-col items-center gap-1.5 rounded-xl border px-4 py-3 text-sm font-semibold transition ${
+                mode === i ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+              }`}
+            >
+              {m.icon}
+              <span>{m.label}</span>
+            </button>
+          ))}
+        </SurfaceCard>
 
-        <div className="px-5 pb-10 max-w-[1000px] mx-auto space-y-5">
-          {/* Mode Selector */}
-          <GlassCard padding="8px" className="flex animate-fade-in-up">
-            {MODES.map((m, i) => (
-              <button key={i} onClick={() => { setMode(i); reset(); setSelectedFile(null); }}
-                className="flex-1 py-3 rounded-2xl flex flex-col items-center gap-1.5 transition-all"
-                style={{
-                  backgroundColor: mode === i ? `${COLORS.accentCyan}26` : 'transparent',
-                  border: `1px solid ${mode === i ? `${COLORS.accentCyan}66` : 'transparent'}`,
-                  color: mode === i ? COLORS.accentCyan : COLORS.textTertiary,
-                }}>
-                <span className="text-xl">{m.icon}</span>
-                <span className="text-xs font-medium">{m.label}</span>
-              </button>
-            ))}
-          </GlassCard>
-
-          {mode === 0 && (
-            <>
-              {/* Convert Mode */}
-              <GlassCard className="animate-fade-in-up">
-                <p className="text-[15px] font-semibold mb-4" style={{ fontFamily: "'Outfit', sans-serif", color: COLORS.textPrimary }}>Conversion Type</p>
-                <div className="flex items-center gap-4">
-                  <div className="flex-1">
-                    <label className="text-xs mb-1.5 block" style={{ color: COLORS.textTertiary }}>From</label>
-                    <select value={fromFormat} onChange={e => { setFromFormat(e.target.value); const opts = CONVERSION_MAP[e.target.value]; if (opts && !opts.includes(toFormat)) setToFormat(opts[0]); reset(); setSelectedFile(null); }}
-                      className="w-full py-3 px-3.5 rounded-xl text-sm font-medium appearance-none cursor-pointer"
-                      style={{ backgroundColor: COLORS.glassFill, border: `1px solid ${COLORS.glassBorder}`, color: COLORS.textPrimary }}>
-                      {ALL_FORMATS.map(f => <option key={f} value={f}>{FORMAT_ICONS[f]} {f}</option>)}
-                    </select>
-                  </div>
-                  <ArrowRight size={24} style={{ color: FORMAT_COLORS[fromFormat] || COLORS.accentCyan, marginTop: 20 }} />
-                  <div className="flex-1">
-                    <label className="text-xs mb-1.5 block" style={{ color: COLORS.textTertiary }}>To</label>
-                    <select value={toFormat} onChange={e => { setToFormat(e.target.value); reset(); setSelectedFile(null); }}
-                      className="w-full py-3 px-3.5 rounded-xl text-sm font-medium appearance-none cursor-pointer"
-                      style={{ backgroundColor: COLORS.glassFill, border: `1px solid ${COLORS.glassBorder}`, color: COLORS.textPrimary }}>
-                      {(CONVERSION_MAP[fromFormat] || []).map(f => <option key={f} value={f}>{f}</option>)}
-                    </select>
-                  </div>
+        {mode === 0 && (
+          <>
+            <SurfaceCard>
+              <SectionTitle title="Conversion Type" description="Select the source and target formats." icon={<RefreshCw size={18} />} />
+              <div className="grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-end">
+                <label className="ui-field-wrap">
+                  <span className="ui-field-label">From</span>
+                  <select
+                    value={fromFormat}
+                    onChange={e => { setFromFormat(e.target.value); const opts = CONVERSION_MAP[e.target.value]; if (opts && !opts.includes(toFormat)) setToFormat(opts[0]); reset(); setSelectedFile(null); }}
+                    className="ui-field"
+                  >
+                    {ALL_FORMATS.map(f => <option key={f} value={f}>{FORMAT_ICONS[f]} {f}</option>)}
+                  </select>
+                </label>
+                <div className="flex justify-center pb-2">
+                  <ArrowRight size={24} style={{ color: FORMAT_COLORS[fromFormat] || COLORS.accentCyan }} />
                 </div>
-              </GlassCard>
+                <label className="ui-field-wrap">
+                  <span className="ui-field-label">To</span>
+                  <select
+                    value={toFormat}
+                    onChange={e => { setToFormat(e.target.value); reset(); setSelectedFile(null); }}
+                    className="ui-field"
+                  >
+                    {(CONVERSION_MAP[fromFormat] || []).map(f => <option key={f} value={f}>{f}</option>)}
+                  </select>
+                </label>
+              </div>
+            </SurfaceCard>
 
-              {/* Upload Zone */}
-              <GlassCard padding="0" className="animate-fade-in-up" style={{ animationDelay: '100ms' }}>
-                <div onClick={() => fileInputRef.current?.click()} className="p-9 text-center cursor-pointer" style={{ border: `1.5px dashed ${FORMAT_COLORS[fromFormat]}66`, borderRadius: 24 }}>
-                  {selectedFile ? <FileText size={40} color={`${FORMAT_COLORS[fromFormat]}B3`} className="mx-auto mb-3" /> :
-                    <Upload size={40} color={`${FORMAT_COLORS[fromFormat]}B3`} className="mx-auto mb-3" />}
-                  <p className="text-[15px] font-medium" style={{ color: selectedFile ? COLORS.textPrimary : COLORS.textSecondary }}>
-                    {selectedFile?.name || `Upload ${fromFormat} file`}
-                  </p>
-                  <p className="text-xs mt-1" style={{ color: COLORS.textTertiary }}>
-                    Supports: {(CONVERSION_MAP[fromFormat] || []).map(f => `.${f.toLowerCase()}`).join(', ')}
-                  </p>
-                </div>
-                <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileSelect} />
-              </GlassCard>
+            <SurfaceCard padded={false} className="p-4">
+              <UploadZone
+                title={selectedFile?.name || `Upload ${fromFormat} file`}
+                description={`Supports: ${(CONVERSION_MAP[fromFormat] || []).map(f => `.${f.toLowerCase()}`).join(', ')}`}
+                buttonLabel="Choose file"
+                icon={selectedFile ? <FileText size={26} /> : <UploadCloud size={26} />}
+                onFiles={handleFileSelect}
+              />
+            </SurfaceCard>
 
-              {selectedFile && <AnimatedUploadButton onPressed={handleConvert} label={`Convert ${fromFormat} to ${toFormat}`} isLoading={loading} gradient={[FORMAT_COLORS[fromFormat] || COLORS.accentCyan, COLORS.accentCyan]} />}
-            </>
-          )}
+            {selectedFile && (
+              <div className="flex justify-end">
+                <Button type="button" onClick={handleConvert} loading={loading} size="lg" icon={<ArrowRight size={18} />}>
+                  {loading ? 'Processing...' : `Convert ${fromFormat} to ${toFormat}`}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
 
-          {mode === 1 && (
-            <>
-              <GlassCard borderGradient={[COLORS.accentOrange, COLORS.accentPink]} className="animate-fade-in-up">
-                <div className="flex items-center gap-2.5 mb-2">
-                  <span className="text-xl">📦</span>
-                  <p className="text-[17px] font-semibold" style={{ fontFamily: "'Outfit', sans-serif", color: COLORS.textPrimary }}>File Compression</p>
-                </div>
-                <p className="text-[13px] leading-relaxed" style={{ color: COLORS.textSecondary }}>
-                  Reduce your file size without format conversion. Upload a PDF or Word document.
-                </p>
-              </GlassCard>
+        {mode === 1 && (
+          <>
+            <SurfaceCard>
+              <SectionTitle
+                title="File Compression"
+                description="Reduce your file size without format conversion. Upload a PDF or Word document."
+                icon={<Package size={18} />}
+              />
+            </SurfaceCard>
 
-              <GlassCard padding="0" className="animate-fade-in-up" style={{ animationDelay: '100ms' }}>
-                <div onClick={() => fileInputRef.current?.click()} className="p-9 text-center cursor-pointer" style={{ border: `1.5px dashed ${COLORS.accentOrange}66`, borderRadius: 24 }}>
-                  <Upload size={40} color={`${COLORS.accentOrange}B3`} className="mx-auto mb-3" />
-                  <p className="text-[15px] font-medium" style={{ color: selectedFile ? COLORS.textPrimary : COLORS.textSecondary }}>
-                    {selectedFile?.name || 'Upload file to compress'}
-                  </p>
-                  <p className="text-xs mt-1" style={{ color: COLORS.textTertiary }}>Supports .pdf, .docx, .doc formats</p>
-                </div>
-                <input ref={fileInputRef} type="file" accept=".pdf,.docx,.doc" className="hidden" onChange={handleFileSelect} />
-              </GlassCard>
+            <SurfaceCard padded={false} className="p-4">
+              <UploadZone
+                accept=".pdf,.docx,.doc"
+                title={selectedFile?.name || 'Upload file to compress'}
+                description="Supports .pdf, .docx, .doc formats"
+                buttonLabel="Choose file"
+                icon={selectedFile ? <FileText size={26} /> : <UploadCloud size={26} />}
+                onFiles={handleFileSelect}
+              />
+            </SurfaceCard>
 
-              {selectedFile && <AnimatedUploadButton onPressed={handleCompress} label="Compress Now" isLoading={loading} gradient={[COLORS.accentOrange, COLORS.accentPink]} />}
-            </>
-          )}
+            {selectedFile && (
+              <div className="flex justify-end">
+                <Button type="button" onClick={handleCompress} loading={loading} size="lg" icon={<Package size={18} />}>
+                  {loading ? 'Processing...' : 'Compress Now'}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
 
-          {mode === 2 && (
-            <>
-              <GlassCard borderGradient={[COLORS.accentViolet, COLORS.accentCyan]} className="animate-fade-in-up">
-                <div className="flex items-center gap-2.5 mb-2">
-                  <span className="text-xl">✨</span>
-                  <p className="text-[17px] font-semibold" style={{ fontFamily: "'Outfit', sans-serif", color: COLORS.textPrimary }}>Pixel Improvement</p>
-                </div>
-                <p className="text-[13px] leading-relaxed" style={{ color: COLORS.textSecondary }}>
-                  Enhance the visual quality of scanned or low-resolution PDFs. Sharpen text, upscale images, and remove noise.
-                </p>
-              </GlassCard>
+        {mode === 2 && (
+          <>
+            <SurfaceCard>
+              <SectionTitle
+                title="Pixel Improvement"
+                description="Enhance the visual quality of scanned or low-resolution PDFs. Sharpen text, upscale images, and remove noise."
+                icon={<Sparkles size={18} />}
+              />
+            </SurfaceCard>
 
-              <GlassCard padding="0" className="animate-fade-in-up" style={{ animationDelay: '100ms' }}>
-                <div onClick={() => fileInputRef.current?.click()} className="p-9 text-center cursor-pointer" style={{ border: `1.5px dashed ${COLORS.accentViolet}66`, borderRadius: 24 }}>
-                  <Upload size={40} color={`${COLORS.accentViolet}B3`} className="mx-auto mb-3" />
-                  <p className="text-[15px] font-medium" style={{ color: selectedFile ? COLORS.textPrimary : COLORS.textSecondary }}>
-                    {selectedFile?.name || 'Upload PDF to enhance'}
-                  </p>
-                </div>
-                <input ref={fileInputRef} type="file" accept=".pdf" className="hidden" onChange={handleFileSelect} />
-              </GlassCard>
+            <SurfaceCard padded={false} className="p-4">
+              <UploadZone
+                accept=".pdf"
+                title={selectedFile?.name || 'Upload PDF to enhance'}
+                description="Select a PDF to improve its visual quality"
+                buttonLabel="Choose PDF"
+                icon={selectedFile ? <FileText size={26} /> : <UploadCloud size={26} />}
+                onFiles={handleFileSelect}
+              />
+            </SurfaceCard>
 
-              <GlassCard className="animate-fade-in-up" style={{ animationDelay: '150ms' }}>
-                <p className="text-[15px] font-semibold mb-4" style={{ fontFamily: "'Outfit', sans-serif", color: COLORS.textPrimary }}>Enhancement Options</p>
-                <div className="flex flex-wrap gap-3">
-                  {[
-                    { key: 'sharpen', label: 'Sharpen Text', icon: 'T', color: COLORS.accentCyan },
-                    { key: 'upscale', label: 'Upscale Images', icon: '⊞', color: COLORS.accentGreen },
-                    { key: 'denoise', label: 'Remove Noise', icon: '◎', color: COLORS.accentOrange },
-                  ].map(opt => (
-                    <button key={opt.key} onClick={() => setEnhanceOptions(prev => ({ ...prev, [opt.key]: !(prev as any)[opt.key] }))}
-                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all"
-                      style={{
-                        backgroundColor: (enhanceOptions as any)[opt.key] ? `${opt.color}26` : 'transparent',
-                        border: `1px solid ${(enhanceOptions as any)[opt.key] ? `${opt.color}80` : COLORS.glassBorder}`,
-                        color: (enhanceOptions as any)[opt.key] ? opt.color : COLORS.textTertiary,
-                      }}>
-                      <span className="text-sm">{(enhanceOptions as any)[opt.key] ? '✓' : opt.icon}</span>
-                      <span className="text-[13px] font-medium">{opt.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </GlassCard>
+            <SurfaceCard>
+              <SectionTitle title="Enhancement Options" description="Choose how your document should be improved." icon={<Sparkles size={18} />} />
+              <div className="flex flex-wrap gap-3">
+                {[
+                  { key: 'sharpen', label: 'Sharpen Text', icon: <Type size={16} /> },
+                  { key: 'upscale', label: 'Upscale Images', icon: <Maximize2 size={16} /> },
+                  { key: 'denoise', label: 'Remove Noise', icon: <Waves size={16} /> },
+                ].map(opt => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setEnhanceOptions(prev => ({ ...prev, [opt.key]: !(prev as any)[opt.key] }))}
+                    className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[13px] font-semibold transition ${
+                      (enhanceOptions as any)[opt.key] ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-500'
+                    }`}
+                  >
+                    <span>{(enhanceOptions as any)[opt.key] ? <Check size={15} /> : opt.icon}</span>
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            </SurfaceCard>
 
-              {selectedFile && <AnimatedUploadButton onPressed={handleEnhance} label="Enhance Document" isLoading={loading} gradient={[COLORS.accentViolet, COLORS.accentCyan]} />}
-            </>
-          )}
+            {selectedFile && (
+              <div className="flex justify-end">
+                <Button type="button" onClick={handleEnhance} loading={loading} size="lg" icon={<Sparkles size={18} />}>
+                  {loading ? 'Processing...' : 'Enhance Document'}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
 
-          {/* Task Result */}
-          <TaskResult task={task} loading={loading} error={error} isPending={isPending} isCompleted={isCompleted} isFailed={isFailed}
-            reset={resetState} mode={mode} fromFormat={fromFormat} toFormat={toFormat} selectedFile={selectedFile} />
-        </div>
+        <TaskResult
+          task={task}
+          loading={loading}
+          error={error}
+          isPending={isPending}
+          isCompleted={isCompleted}
+          isFailed={isFailed}
+          reset={resetState}
+          mode={mode}
+          fromFormat={fromFormat}
+          toFormat={toFormat}
+          selectedFile={selectedFile}
+        />
       </div>
       <ToastContainer toasts={toasts} onRemove={removeToast} />
-    </AnimatedGradientBackground>
+    </AppShell>
+  );
+}
+
+function ProcessingState({ message, progress }: { message: string; progress?: number }) {
+  return (
+    <SurfaceCard className="mx-auto max-w-md text-center">
+      <Loader2 size={26} className="mx-auto animate-spin text-blue-600" />
+      <p className="mt-3 text-sm font-medium text-slate-700">{message}</p>
+      {progress !== undefined && (
+        <div className="mt-4">
+          <div className="progress-track">
+            <div className="progress-fill" style={{ width: `${Math.round(progress * 100)}%` }} />
+          </div>
+        </div>
+      )}
+    </SurfaceCard>
+  );
+}
+
+function OutputPreview({ fileName, outputType, accentColor, extraInfo, downloadUrl }: any) {
+  const [zoomed, setZoomed] = useState(false);
+
+  return (
+    <SurfaceCard padded={false} className="overflow-hidden">
+      <div className="flex items-center gap-3 border-b border-slate-100 p-4">
+        <div className="file-icon" style={{ color: accentColor }}>
+          <FileText size={18} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="result-panel-title">Output Preview</p>
+          <p className="file-size">{outputType} · 1 page</p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          icon={zoomed ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
+          onClick={() => setZoomed(!zoomed)}
+        >
+          {zoomed ? 'Zoom Out' : 'Zoom In'}
+        </Button>
+      </div>
+      <div className="p-4">
+        <div className={`relative overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-all ${zoomed ? 'h-[480px]' : 'h-[260px]'}`}>
+          <div className="flex h-full flex-col gap-3 p-5">
+            <div className="h-3.5 w-full rounded bg-slate-800" />
+            <div className="h-2.5 w-2/5 rounded bg-slate-300" />
+            <div className="my-1 h-px w-full bg-slate-100" />
+            {[1, 0.85, 0.92, 0.78, 0.88, 0.65].map((w, i) => (
+              <div key={i} className="h-2.5 rounded bg-slate-200" style={{ width: `${w * 100}%` }} />
+            ))}
+          </div>
+          <span className="chip absolute bottom-3 right-3" style={{ color: accentColor }}>{outputType}</span>
+        </div>
+        <div className="mt-4 flex items-center gap-2 text-xs text-slate-500">
+          <CheckCircle2 size={15} className="text-emerald-600" />
+          <span className="flex-1 truncate">{extraInfo || fileName}</span>
+          {downloadUrl && <span className="chip chip-success">Ready to download</span>}
+        </div>
+      </div>
+    </SurfaceCard>
   );
 }
 
 function TaskResult({ task, loading, error, isPending, isCompleted, isFailed, reset, mode, fromFormat, toFormat, selectedFile }: any) {
-  if (loading) return <div className="mt-5 flex justify-center"><GlassLoadingSpinner message="Processing..." /></div>;
+  if (loading) return <ProcessingState message="Processing..." />;
   if (error) return (
-    <GlassCard borderGradient={[COLORS.accentPink, COLORS.accentOrange]} className="mt-5 animate-fade-in-up">
-      <div className="flex items-center gap-3"><span style={{ color: COLORS.accentPink }}>⚠</span><p className="text-sm" style={{ color: COLORS.textSecondary }}>{error}</p></div>
-    </GlassCard>
+    <div className="callout callout-warning mt-5">
+      <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+      <span>{error}</span>
+    </div>
   );
-  if (isPending) return <div className="mt-5 flex justify-center"><GlassLoadingSpinner message={`Processing... ${Math.round((task?.progress || 0) * 100)}%`} /></div>;
+  if (isPending) return (
+    <div className="mt-5">
+      <ProcessingState message={`Processing... ${Math.round((task?.progress || 0) * 100)}%`} progress={task?.progress || 0} />
+    </div>
+  );
   if (isCompleted) {
     const outputType = mode === 0 ? toFormat : mode === 1 ? 'Compressed' : 'Enhanced';
     const accentColor = mode === 0 ? (COLORS as any)[`accent${toFormat}`] || COLORS.accentCyan : mode === 1 ? COLORS.accentOrange : COLORS.accentViolet;
     return (
-      <div className="mt-5 space-y-4 animate-scale-in">
+      <div className="mt-5 space-y-4">
         {task?.aiSummary && (
-          <GlassCard borderGradient={[COLORS.accentViolet, COLORS.accentCyan]}>
-            <div className="flex items-center gap-2 mb-3">
-              <span>✨</span>
-              <p className="text-[15px] font-semibold" style={{ fontFamily: "'Outfit', sans-serif", color: COLORS.accentViolet }}>AI Document Summary</p>
+          <SurfaceCard>
+            <div className="mb-3 flex items-center gap-2">
+              <Sparkles size={17} className="text-violet-600" />
+              <p className="result-panel-title text-violet-700">AI Document Summary</p>
             </div>
-            <p className="text-[13px] leading-relaxed" style={{ color: COLORS.textSecondary }}>{task.aiSummary}</p>
-          </GlassCard>
+            <p className="result-panel-copy">{task.aiSummary}</p>
+          </SurfaceCard>
         )}
-        <DocumentPreviewCard fileName={selectedFile?.name || 'output'} outputType={outputType} accentColor={accentColor}
-          extraInfo={mode === 0 ? `Converted from ${fromFormat}` : mode === 1 ? 'Compressed' : 'Enhanced'} downloadUrl={task?.downloadUrl} />
-        <GlassCard borderGradient={[COLORS.accentGreen, COLORS.accentCyan]} className="text-center">
-          <div className="text-4xl mb-2">✓</div>
-          <p className="text-base font-semibold mb-4" style={{ color: COLORS.textPrimary }}>
+        <OutputPreview
+          fileName={selectedFile?.name || 'output'}
+          outputType={outputType}
+          accentColor={accentColor}
+          extraInfo={mode === 0 ? `Converted from ${fromFormat}` : mode === 1 ? 'Compressed' : 'Enhanced'}
+          downloadUrl={task?.downloadUrl}
+        />
+        <SurfaceCard className="text-center">
+          <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+            <CheckCircle2 size={24} />
+          </div>
+          <p className="text-base font-semibold">
             {mode === 0 ? 'Conversion Complete!' : mode === 1 ? 'Compression Complete!' : 'Enhancement Complete!'}
           </p>
-          {task?.downloadUrl && <a href={task.downloadUrl} target="_blank" rel="noreferrer"
-            className="block w-full py-3 rounded-[20px] font-semibold" style={{ backgroundColor: COLORS.accentCyan, color: COLORS.bgDark }}>Download</a>}
-          <button onClick={reset} className="mt-3 text-sm font-medium" style={{ color: COLORS.accentCyan }}>
+          {task?.downloadUrl && (
+            <a href={task.downloadUrl} target="_blank" rel="noreferrer" className="ui-button ui-button-primary ui-button-lg ui-button-full mt-5">
+              <Download size={18} />
+              <span>Download</span>
+            </a>
+          )}
+          <Button type="button" variant="ghost" size="sm" onClick={reset} icon={<RotateCcw size={15} />} className="mt-3">
             {mode === 0 ? 'Convert Another' : mode === 1 ? 'Compress Another' : 'Enhance Another'}
-          </button>
-        </GlassCard>
+          </Button>
+        </SurfaceCard>
       </div>
     );
   }
   if (isFailed) return (
-    <GlassCard borderGradient={[COLORS.accentPink, COLORS.accentOrange]} className="mt-5 text-center animate-fade-in-up">
-      <p className="text-4xl mb-3">⚠</p>
-      <p className="text-sm mb-3" style={{ color: COLORS.textSecondary }}>{task?.errorMessage || 'Operation failed'}</p>
-      <button onClick={reset} className="text-sm font-medium" style={{ color: COLORS.accentCyan }}>Try Again</button>
-    </GlassCard>
+    <SurfaceCard className="mt-5 text-center">
+      <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full bg-red-50 text-red-600">
+        <AlertTriangle size={22} />
+      </div>
+      <p className="text-sm text-slate-600">{task?.errorMessage || 'Operation failed'}</p>
+      <Button type="button" variant="ghost" size="sm" onClick={reset} icon={<RotateCcw size={15} />} className="mt-3">
+        Try Again
+      </Button>
+    </SurfaceCard>
   );
   return null;
 }

@@ -1,38 +1,48 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AnimatedGradientBackground } from '../components/common/AnimatedGradientBackground';
-import { GlassCard } from '../components/common/GlassCard';
-import { GlassLoadingSpinner } from '../components/common/GlassLoadingSpinner';
-import { AnimatedUploadButton } from '../components/common/AnimatedUploadButton';
+import { AppShell } from '../components/layout/AppShell';
+import { SurfaceCard } from '../components/ui/SurfaceCard';
+import { Button } from '../components/ui/Button';
+import { UploadZone } from '../components/ui/UploadZone';
+import { SectionTitle } from '../components/ui/SectionTitle';
 import { useTaskManager } from '../hooks/useTaskManager';
 import { useToast } from '../hooks/useToast';
 import { ToastContainer } from '../components/common/Toast';
-import { COLORS } from '../constants';
-import { ChevronLeft, Plus, X, Image, FileText, Upload } from 'lucide-react';
+import {
+  Image as ImageIcon,
+  FileText,
+  FileImage,
+  FileArchive,
+  CloudUpload,
+  Plus,
+  X,
+  ScanText,
+  Sparkles,
+  CircleCheck,
+  TriangleAlert,
+  RotateCcw,
+} from 'lucide-react';
 
-const PLACEHOLDER_COLORS = [COLORS.accentCyan, COLORS.accentViolet, COLORS.accentPink, COLORS.accentGreen, COLORS.accentOrange, COLORS.accentBlue];
+const PLACEHOLDER_COLORS = ['#2563EB', '#7C3AED', '#DB2777', '#059669', '#EA580C', '#0284C7'];
 
 export function ImageToPdfScreen() {
-  const navigate = useNavigate();
   const { task, loading, error, reset, uploadFile, uploadFiles, isPending, isCompleted, isFailed } = useTaskManager();
   const { toasts, removeToast } = useToast();
   const imageInputRef = useRef<HTMLInputElement>(null);
-  const pdfInputRef = useRef<HTMLInputElement>(null);
 
   const [mode, setMode] = useState(0);
   const [images, setImages] = useState<File[]>([]);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [ocrEnabled, setOcrEnabled] = useState(false);
 
-  useEffect(() => { reset(); }, []);
+  useEffect(() => { reset(); }, [reset]);
 
   const addImages = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files) setImages(prev => [...prev, ...Array.from(files)]);
   };
 
-  const selectPdf = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const selectPdf = (files: FileList | File[] | null) => {
+    const file = files ? Array.from(files)[0] : null;
     if (file) setPdfFile(file);
   };
 
@@ -53,168 +63,206 @@ export function ImageToPdfScreen() {
   };
 
   return (
-    <AnimatedGradientBackground>
-      <div className="min-h-screen">
-        <div className="flex items-center gap-4 px-5 py-4">
-          <button onClick={() => navigate(-1)} className="p-2 rounded-xl hover:bg-white/5"><ChevronLeft size={24} color={COLORS.textPrimary} /></button>
-          <h1 className="text-xl font-semibold" style={{ fontFamily: "'Outfit', sans-serif" }}>Image & PDF Converter</h1>
+    <AppShell
+      backTo="/"
+      eyebrow="Conversion tools"
+      title="Image & PDF Converter"
+      subtitle="Combine images into a single PDF or extract pages from an existing PDF."
+    >
+      <div className="space-y-5">
+        <div className="segmented w-fit">
+          {[
+            { icon: <ImageIcon size={16} />, label: 'Image to PDF' },
+            { icon: <FileText size={16} />, label: 'PDF to Image' },
+          ].map((m, i) => (
+            <button
+              key={i}
+              onClick={() => { setMode(i); reset(); }}
+              className={`segmented-button flex items-center gap-2 ${mode === i ? 'segmented-button-active' : ''}`}
+            >
+              {m.icon}
+              <span>{m.label}</span>
+            </button>
+          ))}
         </div>
 
-        <div className="px-5 pb-10 max-w-[1000px] mx-auto space-y-5">
-          {/* Mode Selector */}
-          <GlassCard padding="8px" className="flex animate-fade-in-up">
-            {[{ icon: '🖼', label: 'Image to PDF' }, { icon: '📄', label: 'PDF to Image' }].map((m, i) => (
-              <button key={i} onClick={() => { setMode(i); reset(); }}
-                className="flex-1 py-3 rounded-2xl flex flex-col items-center gap-1.5 transition-all"
-                style={{
-                  backgroundColor: mode === i ? `${COLORS.accentCyan}26` : 'transparent',
-                  border: `1px solid ${mode === i ? `${COLORS.accentCyan}66` : 'transparent'}`,
-                  color: mode === i ? COLORS.accentCyan : COLORS.textTertiary,
-                }}>
-                <span className="text-xl">{m.icon}</span>
-                <span className="text-xs font-medium">{m.label}</span>
-              </button>
-            ))}
-          </GlassCard>
-
-          {mode === 0 ? (
-            <>
-              {/* OCR Toggle */}
-              <GlassCard className="animate-fade-in-up">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-[42px] h-[42px] rounded-xl flex items-center justify-center"
-                    style={{ background: `linear-gradient(135deg, ${COLORS.accentBlue}33, ${COLORS.accentViolet}1A)` }}>
-                    <span style={{ color: COLORS.accentBlue, fontSize: 18 }}>T</span>
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-semibold" style={{ color: COLORS.textPrimary }}>AI Text Recognition (OCR)</p>
-                    <p className="text-xs mt-0.5" style={{ color: COLORS.textTertiary }}>Make text selectable in the final PDF</p>
-                  </div>
-                  <button onClick={() => setOcrEnabled(!ocrEnabled)}
-                    className="w-12 h-7 rounded-full transition-all relative"
-                    style={{ backgroundColor: ocrEnabled ? `${COLORS.accentCyan}4D` : COLORS.glassFill }}>
-                    <div className="w-5 h-5 rounded-full absolute top-1 transition-all"
-                      style={{ backgroundColor: ocrEnabled ? COLORS.accentCyan : COLORS.textTertiary, left: ocrEnabled ? 26 : 4 }} />
-                  </button>
+        {mode === 0 ? (
+          <>
+            <SurfaceCard>
+              <div className="flex items-center gap-3.5">
+                <span className="section-title-icon"><ScanText size={18} /></span>
+                <div className="flex-1">
+                  <p className="text-sm font-semibold text-slate-900">AI Text Recognition (OCR)</p>
+                  <p className="mt-0.5 text-xs text-slate-500">Make text selectable in the final PDF</p>
                 </div>
-              </GlassCard>
-
-              {/* Gallery Header */}
-              <div className="flex items-center justify-between">
-                <p className="text-lg font-semibold" style={{ fontFamily: "'Outfit', sans-serif", color: COLORS.textPrimary }}>Gallery</p>
-                <button onClick={() => imageInputRef.current?.click()}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl"
-                  style={{ backgroundColor: `${COLORS.accentBlue}1F`, border: `1px solid ${COLORS.accentBlue}4D`, color: COLORS.accentBlue }}>
-                  <Plus size={18} /> <span className="text-[13px] font-semibold">Add Photo</span>
+                <button
+                  type="button"
+                  onClick={() => setOcrEnabled(!ocrEnabled)}
+                  role="switch"
+                  aria-checked={ocrEnabled}
+                  aria-label="Toggle OCR"
+                  className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${ocrEnabled ? 'bg-blue-600' : 'bg-slate-200'}`}
+                >
+                  <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${ocrEnabled ? 'left-6' : 'left-1'}`} />
                 </button>
               </div>
-              <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={addImages} />
+            </SurfaceCard>
 
-              {/* Image Grid */}
+            <SurfaceCard>
+              <SectionTitle
+                title="Gallery"
+                description="Images are merged in the order added"
+                icon={<ImageIcon size={18} />}
+                action={
+                  <Button variant="secondary" size="sm" icon={<Plus size={16} />} onClick={() => imageInputRef.current?.click()}>
+                    Add Photo
+                  </Button>
+                }
+              />
+              <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={addImages} />
               {images.length === 0 ? (
-                <GlassCard className="animate-fade-in-up" style={{ animationDelay: '150ms' }}>
-                  <div className="py-10 text-center">
-                    <p className="text-[40px] mb-3 opacity-50">🖼</p>
-                    <p className="text-[14px]" style={{ color: COLORS.textTertiary }}>No images added yet</p>
-                    <p className="text-xs mt-1" style={{ color: COLORS.textTertiary }}>Tap "Add Photo" to get started</p>
-                  </div>
-                </GlassCard>
+                <div className="empty-state">
+                  <ImageIcon size={30} className="mx-auto mb-3 text-slate-400" />
+                  <p className="font-medium text-slate-900">No images added yet</p>
+                  <p className="mt-1 text-xs">Tap "Add Photo" to get started</p>
+                </div>
               ) : (
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                   {images.map((img, i) => {
                     const color = PLACEHOLDER_COLORS[i % PLACEHOLDER_COLORS.length];
                     return (
-                      <GlassCard key={i} padding="4px" borderRadius="16px" className="animate-fade-in-up relative overflow-hidden"
-                        style={{ animationDelay: `${i * 100}ms` }}>
-                        <div className="h-24 rounded-xl flex items-center justify-center"
-                          style={{ background: `linear-gradient(135deg, ${color}4D, ${color}1A)` }}>
-                          <Image size={28} color={`${color}80`} />
+                      <div key={i} className="relative rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+                        <div
+                          className="flex h-24 items-center justify-center rounded-lg"
+                          style={{ background: `linear-gradient(135deg, ${color}1F, ${color}0D)` }}
+                        >
+                          <ImageIcon size={26} style={{ color }} />
                         </div>
-                        <button onClick={() => setImages(prev => prev.filter((_, j) => j !== i))}
-                          className="absolute top-1 right-1 w-[22px] h-[22px] rounded-full flex items-center justify-center bg-black/40">
-                          <X size={14} color="white" />
+                        <button
+                          type="button"
+                          onClick={() => setImages(prev => prev.filter((_, j) => j !== i))}
+                          className="icon-button absolute right-2 top-2 h-6 w-6"
+                          aria-label="Remove image"
+                        >
+                          <X size={14} />
                         </button>
-                        <p className="px-1.5 py-1.5 text-[9px] font-medium truncate" style={{ color: COLORS.textPrimary }}>{img.name}</p>
-                      </GlassCard>
+                        <p className="mt-1.5 truncate px-1 text-[11px] font-medium text-slate-900">{img.name}</p>
+                      </div>
                     );
                   })}
                 </div>
               )}
+            </SurfaceCard>
 
-              {images.length > 0 && (
-                <div className="flex justify-center">
-                  <AnimatedUploadButton onPressed={uploadImageToPdf} label={`Convert ${images.length} Images to PDF`} isLoading={loading} gradient={[COLORS.accentBlue, COLORS.accentViolet]} />
+            {images.length > 0 && (
+              <div className="flex justify-center">
+                <Button size="lg" icon={loading ? undefined : <FileArchive size={18} />} onClick={uploadImageToPdf} loading={loading}>
+                  {loading ? 'Processing...' : `Convert ${images.length} Images to PDF`}
+                </Button>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <SurfaceCard>
+              <SectionTitle
+                title="PDF to Image"
+                description="Extract every page of your PDF as an image"
+                icon={<FileText size={18} />}
+              />
+              <UploadZone
+                accept=".pdf"
+                title={pdfFile ? pdfFile.name : 'Upload PDF file'}
+                description="Supports .pdf format"
+                buttonLabel={pdfFile ? 'Replace PDF' : 'Choose PDF'}
+                icon={pdfFile ? <FileText size={24} /> : <CloudUpload size={24} />}
+                onFiles={selectPdf}
+              />
+            </SurfaceCard>
+
+            {pdfFile && (
+              <div className="callout callout-neutral">
+                <Sparkles size={16} className="mt-0.5 shrink-0" />
+                <div>
+                  <p className="font-semibold text-slate-900">{pdfFile.name}</p>
+                  <p className="mt-0.5">Best format will be auto-detected</p>
                 </div>
-              )}
-            </>
-          ) : (
-            <>
-              {/* PDF to Image Mode */}
-              <GlassCard padding="0" className="animate-fade-in-up" style={{ animationDelay: '100ms' }}>
-                <div onClick={() => pdfInputRef.current?.click()} className="p-9 text-center cursor-pointer" style={{ border: `1.5px dashed ${COLORS.accentOrange}66`, borderRadius: 24 }}>
-                  {pdfFile ? <FileText size={40} color={`${COLORS.accentOrange}B3`} className="mx-auto mb-3" /> :
-                    <Upload size={40} color={`${COLORS.accentOrange}B3`} className="mx-auto mb-3" />}
-                  <p className="text-[15px] font-medium" style={{ color: pdfFile ? COLORS.textPrimary : COLORS.textSecondary }}>
-                    {pdfFile?.name || 'Upload PDF file'}
-                  </p>
-                  <p className="text-xs mt-1" style={{ color: COLORS.textTertiary }}>Supports .pdf format</p>
-                </div>
-                <input ref={pdfInputRef} type="file" accept=".pdf" className="hidden" onChange={selectPdf} />
-              </GlassCard>
+              </div>
+            )}
 
-              {pdfFile && (
-                <GlassCard className="animate-fade-in-up" style={{ animationDelay: '150ms' }}>
-                  <div className="flex items-center gap-3">
-                    <span>✨</span>
-                    <div>
-                      <p className="text-sm font-medium" style={{ color: COLORS.textPrimary }}>{pdfFile.name}</p>
-                      <p className="text-xs mt-0.5" style={{ color: COLORS.textTertiary }}>Best format will be auto-detected</p>
-                    </div>
-                  </div>
-                </GlassCard>
-              )}
+            {pdfFile && (
+              <div className="flex justify-center">
+                <Button size="lg" icon={loading ? undefined : <FileImage size={18} />} onClick={uploadPdfToImage} loading={loading}>
+                  {loading ? 'Processing...' : 'Convert to Images'}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
 
-              {pdfFile && (
-                <div className="flex justify-center">
-                  <AnimatedUploadButton onPressed={uploadPdfToImage} label="Convert to Images" isLoading={loading} gradient={[COLORS.accentOrange, COLORS.accentPink]} />
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Task Result */}
-          {loading && <div className="mt-5 flex justify-center"><GlassLoadingSpinner message="Converting..." /></div>}
-          {error && (
-            <GlassCard borderGradient={[COLORS.accentPink, COLORS.accentOrange]} className="mt-5 animate-fade-in-up">
-              <div className="flex items-center gap-3"><span style={{ color: COLORS.accentPink }}>⚠</span><p className="text-sm" style={{ color: COLORS.textSecondary }}>{error}</p></div>
-            </GlassCard>
-          )}
-          {isPending && <div className="mt-5 flex justify-center"><GlassLoadingSpinner message={`Processing... ${Math.round((task?.progress || 0) * 100)}%`} /></div>}
-          {isCompleted && (
-            <div className="mt-5 space-y-4 animate-scale-in">
-              <GlassCard borderGradient={[COLORS.accentGreen, COLORS.accentBlue]} className="text-center">
-                <div className="text-4xl mb-2">✓</div>
-                <p className="text-base font-semibold mb-4" style={{ color: COLORS.textPrimary }}>
-                  {mode === 0 ? (ocrEnabled ? 'PDF Created with OCR!' : 'PDF Created!') : 'Images Created!'}
-                </p>
-                {task?.downloadUrl && <a href={task.downloadUrl} target="_blank" rel="noreferrer"
-                  className="block w-full py-3 rounded-[20px] font-semibold" style={{ backgroundColor: COLORS.accentCyan, color: COLORS.bgDark }}>
-                  {mode === 0 ? 'Download PDF' : 'Download ZIP'}
-                </a>}
-                <button onClick={resetState} className="mt-3 text-sm font-medium" style={{ color: COLORS.accentCyan }}>Convert More</button>
-              </GlassCard>
+        {loading && (
+          <div className="callout justify-center">
+            <span className="ui-spinner" />
+            <span>Converting...</span>
+          </div>
+        )}
+        {error && (
+          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-600">
+            <TriangleAlert size={17} className="mt-0.5 shrink-0" />
+            <p>{error}</p>
+          </div>
+        )}
+        {isPending && (
+          <SurfaceCard>
+            <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+              <span>Processing... {Math.round((task?.progress || 0) * 100)}%</span>
+              <span className="ui-spinner" />
             </div>
-          )}
-          {isFailed && (
-            <GlassCard borderGradient={[COLORS.accentPink, COLORS.accentOrange]} className="mt-5 text-center animate-fade-in-up">
-              <p className="text-4xl mb-3">⚠</p>
-              <p className="text-sm mb-3" style={{ color: COLORS.textSecondary }}>{task?.errorMessage || 'Conversion failed'}</p>
-              <button onClick={reset} className="text-sm font-medium" style={{ color: COLORS.accentCyan }}>Try Again</button>
-            </GlassCard>
-          )}
-        </div>
+            <div className="progress-track mt-3">
+              <div className="progress-fill" style={{ width: `${Math.round((task?.progress || 0) * 100)}%` }} />
+            </div>
+          </SurfaceCard>
+        )}
+        {isCompleted && (
+          <SurfaceCard>
+            <div className="result-panel text-center">
+              <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+                <CircleCheck size={26} />
+              </div>
+              <p className="result-panel-title justify-center text-base">
+                {mode === 0 ? (ocrEnabled ? 'PDF Created with OCR!' : 'PDF Created!') : 'Images Created!'}
+              </p>
+              {task?.downloadUrl && (
+                <a
+                  href={task.downloadUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ui-button ui-button-primary ui-button-md ui-button-full mt-5"
+                >
+                  {mode === 0 ? 'Download PDF' : 'Download ZIP'}
+                </a>
+              )}
+              <Button variant="ghost" size="sm" icon={<RotateCcw size={15} />} onClick={resetState} className="mt-3">
+                Convert More
+              </Button>
+            </div>
+          </SurfaceCard>
+        )}
+        {isFailed && (
+          <SurfaceCard>
+            <div className="text-center">
+              <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-red-50 text-red-600">
+                <TriangleAlert size={24} />
+              </div>
+              <p className="text-sm text-slate-600">{task?.errorMessage || 'Conversion failed'}</p>
+              <Button variant="ghost" size="sm" icon={<RotateCcw size={15} />} onClick={reset} className="mt-3">
+                Try Again
+              </Button>
+            </div>
+          </SurfaceCard>
+        )}
       </div>
       <ToastContainer toasts={toasts} onRemove={removeToast} />
-    </AnimatedGradientBackground>
+    </AppShell>
   );
 }

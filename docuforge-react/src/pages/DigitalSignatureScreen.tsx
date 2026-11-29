@@ -1,30 +1,40 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AnimatedGradientBackground } from '../components/common/AnimatedGradientBackground';
-import { GlassCard } from '../components/common/GlassCard';
-import { GlassLoadingSpinner } from '../components/common/GlassLoadingSpinner';
-import { AnimatedUploadButton } from '../components/common/AnimatedUploadButton';
+import { AppShell } from '../components/layout/AppShell';
+import { SurfaceCard } from '../components/ui/SurfaceCard';
+import { Button } from '../components/ui/Button';
+import { UploadZone } from '../components/ui/UploadZone';
+import { SectionTitle } from '../components/ui/SectionTitle';
 import { useTaskManager } from '../hooks/useTaskManager';
 import { useToast } from '../hooks/useToast';
 import { ToastContainer } from '../components/common/Toast';
-import { COLORS } from '../constants';
-import { ChevronLeft, Undo, Trash2, Download, Upload, FileText, Eye, CheckCircle } from 'lucide-react';
+import {
+  CloudUpload,
+  FileText,
+  Undo2,
+  Trash2,
+  Download,
+  Eye,
+  PenLine,
+  ScanLine,
+  CircleCheck,
+  TriangleAlert,
+  RotateCcw,
+} from 'lucide-react';
 import SignaturePad from 'signature_pad';
 
 const PEN_COLORS = ['#000000', '#1565C0', '#C62828', '#2E7D32', '#6A1B9A'];
 
 export function DigitalSignatureScreen() {
-  const navigate = useNavigate();
   const { task, loading, error, reset, uploadFileWithSignature, isPending, isCompleted, isFailed } = useTaskManager();
   const { toasts, addToast, removeToast } = useToast();
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const signaturePadRef = useRef<SignaturePad | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [selectedPdf, setSelectedPdf] = useState<File | null>(null);
   const [penColor, setPenColor] = useState('#000000');
   const [penWidth, setPenWidth] = useState(3);
+  const penColorRef = useRef(penColor);
 
   useEffect(() => {
     reset();
@@ -36,20 +46,21 @@ export function DigitalSignatureScreen() {
       if (ctx) { ctx.scale(2, 2); }
       signaturePadRef.current = new SignaturePad(canvas, {
         backgroundColor: 'rgb(255, 255, 255)',
-        penColor: penColor,
+        penColor: penColorRef.current,
       });
     }
-  }, []);
+  }, [reset]);
 
   useEffect(() => {
+    penColorRef.current = penColor;
     if (signaturePadRef.current) {
       signaturePadRef.current.penColor = penColor;
       (signaturePadRef.current as any).strokeWidth = penWidth;
     }
   }, [penColor, penWidth]);
 
-  const selectPdf = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const selectPdf = (files: FileList | File[] | null) => {
+    const file = files ? Array.from(files)[0] : null;
     if (file) setSelectedPdf(file);
   };
 
@@ -88,123 +99,169 @@ export function DigitalSignatureScreen() {
   };
 
   return (
-    <AnimatedGradientBackground>
-      <div className="min-h-screen">
-        <div className="flex items-center gap-4 px-5 py-4">
-          <button onClick={() => navigate(-1)} className="p-2 rounded-xl hover:bg-white/5"><ChevronLeft size={24} color={COLORS.textPrimary} /></button>
-          <h1 className="text-xl font-semibold" style={{ fontFamily: "'Outfit', sans-serif" }}>Digital Signature</h1>
-        </div>
-
-        <div className="px-5 pb-10 max-w-[1000px] mx-auto space-y-5">
-          {/* Draw Signature */}
-          <GlassCard borderGradient={[COLORS.accentCyan, COLORS.accentViolet]} className="animate-fade-in-up">
-            <div className="flex items-center gap-2.5 mb-4">
-              <span style={{ color: `${COLORS.accentCyan}CC` }}>✏️</span>
-              <p className="text-[17px] font-semibold" style={{ fontFamily: "'Outfit', sans-serif", color: COLORS.textPrimary }}>Draw Your Signature</p>
-            </div>
-
-            <div className="rounded-2xl overflow-hidden mb-4" style={{ border: `1px solid ${COLORS.glassBorder}` }}>
-              <canvas ref={canvasRef} className="w-full" style={{ height: 200, touchAction: 'none' }} />
-            </div>
-
-            {/* Color Picker */}
-            <div className="flex items-center gap-3 mb-3">
-              <span className="text-[13px]" style={{ color: COLORS.textSecondary }}>Color</span>
-              {PEN_COLORS.map(c => (
-                <button key={c} onClick={() => setPenColor(c)}
-                  className="w-7 h-7 rounded-full transition-all"
-                  style={{
-                    backgroundColor: c,
-                    border: `${penColor === c ? 2.5 : 1}px solid ${penColor === c ? '#333' : '#ccc'}`,
-                  }} />
-              ))}
-            </div>
-
-            {/* Width Slider */}
-            <div className="flex items-center gap-3 mb-4">
-              <span className="text-[13px]" style={{ color: COLORS.textSecondary }}>Width</span>
-              <input type="range" min="1" max="8" step="0.5" value={penWidth} onChange={e => setPenWidth(Number(e.target.value))}
-                className="flex-1 accent-[#00D4FF]" />
-              <span className="text-xs font-semibold" style={{ color: COLORS.textSecondary }}>{Math.round(penWidth)}px</span>
-            </div>
-
-            {/* Undo / Clear */}
-            <div className="flex gap-3 mb-4">
-              <button onClick={undo} className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium transition-colors hover:bg-white/5"
-                style={{ border: '1px solid #ccc', color: 'rgba(0,0,0,0.54)' }}>
-                <Undo size={18} /> Undo
-              </button>
-              <button onClick={clear} className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium transition-colors hover:bg-white/5"
-                style={{ border: '1px solid #ffcdd2', color: '#ef5350' }}>
-                <Trash2 size={18} /> Clear
-              </button>
-            </div>
-
-            {/* Download eSignature */}
-            <button onClick={downloadSignature}
-              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-semibold text-[15px]"
-              style={{ backgroundColor: '#1976D2', color: 'white' }}>
-              <Download size={18} /> Download eSignature
-            </button>
-          </GlassCard>
-
-          {/* PDF Upload */}
-          <GlassCard padding="0" className="animate-fade-in-up" style={{ animationDelay: '150ms' }}>
-            <div onClick={() => fileInputRef.current?.click()} className="p-7 text-center cursor-pointer" style={{ border: `1.5px dashed ${COLORS.accentOrange}66`, borderRadius: 24 }}>
-              {selectedPdf ? <FileText size={32} color={`${COLORS.accentOrange}B3`} className="mx-auto mb-2.5" /> :
-                <Upload size={32} color={`${COLORS.accentOrange}B3`} className="mx-auto mb-2.5" />}
-              <p className="text-[14px] font-medium" style={{ color: selectedPdf ? COLORS.textPrimary : COLORS.textSecondary }}>
-                {selectedPdf?.name || 'Select PDF to sign'}
-              </p>
-              {!selectedPdf && <p className="text-[11px] mt-1" style={{ color: COLORS.textTertiary }}>Signature will be placed at "Sign here" markers</p>}
-            </div>
-            <input ref={fileInputRef} type="file" accept=".pdf" className="hidden" onChange={selectPdf} />
-          </GlassCard>
-
-          {/* Action Buttons */}
-          <div className="flex gap-3">
-            <button onClick={showPreview} disabled={!signaturePadRef.current || signaturePadRef.current?.isEmpty()}
-              className="flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl text-sm font-medium transition-all disabled:opacity-50"
-              style={{ border: `1px solid ${COLORS.accentCyan}66`, color: COLORS.accentCyan, background: 'transparent' }}>
-              <Eye size={18} /> Preview
-            </button>
-            <div className="flex-[2]">
-              <AnimatedUploadButton onPressed={upload} label="Seal & Sign" isLoading={loading} gradient={[COLORS.accentOrange, COLORS.accentPink]} />
-            </div>
+    <AppShell
+      backTo="/"
+      eyebrow="Sign documents"
+      title="Digital Signature"
+      subtitle="Draw your signature and place it onto a PDF document."
+    >
+      <div className="space-y-5">
+        <SurfaceCard>
+          <SectionTitle
+            title="Draw Your Signature"
+            description="Sign with a mouse, trackpad, or touchscreen"
+            icon={<PenLine size={18} />}
+          />
+          <div className="mb-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <canvas ref={canvasRef} className="w-full" style={{ height: 200, touchAction: 'none' }} />
           </div>
 
-          {/* Task Result */}
-          {loading && <div className="mt-5 flex justify-center"><GlassLoadingSpinner message="Scanning for signature locations..." /></div>}
-          {error && (
-            <GlassCard borderGradient={[COLORS.accentPink, COLORS.accentOrange]} className="mt-5 animate-fade-in-up">
-              <div className="flex items-center gap-3"><span style={{ color: COLORS.accentPink }}>⚠</span><p className="text-sm" style={{ color: COLORS.textSecondary }}>{error}</p></div>
-            </GlassCard>
-          )}
-          {isPending && <div className="mt-5 flex justify-center"><GlassLoadingSpinner message={`Placing signature... ${Math.round((task?.progress || 0) * 100)}%`} /></div>}
-          {isCompleted && (
-            <GlassCard borderGradient={[COLORS.accentGreen, COLORS.accentOrange]} className="text-center animate-scale-in">
-              <div className="w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-3"
-                style={{ background: `linear-gradient(135deg, ${COLORS.accentGreen}33, ${COLORS.accentOrange}1A)` }}>
-                <CheckCircle size={32} color={COLORS.accentGreen} />
-              </div>
-              <p className="text-base font-semibold mb-1" style={{ color: COLORS.textPrimary }}>Document Signed & Sealed</p>
-              <p className="text-xs mb-4" style={{ color: COLORS.textTertiary }}>{task?.aiSummary || 'Signature placed at detected locations'}</p>
-              {task?.downloadUrl && <a href={task.downloadUrl} target="_blank" rel="noreferrer"
-                className="block w-full py-3 rounded-[20px] font-semibold" style={{ backgroundColor: COLORS.accentGreen, color: 'white' }}>Download Signed PDF</a>}
-              <button onClick={() => { reset(); signaturePadRef.current?.clear(); setSelectedPdf(null); }}
-                className="mt-3 text-sm font-medium" style={{ color: COLORS.accentCyan }}>Sign Another</button>
-            </GlassCard>
-          )}
-          {isFailed && (
-            <GlassCard borderGradient={[COLORS.accentPink, COLORS.accentOrange]} className="mt-5 text-center animate-fade-in-up">
-              <p className="text-4xl mb-3">⚠</p>
-              <p className="text-sm mb-3" style={{ color: COLORS.textSecondary }}>{task?.errorMessage || 'Signing failed'}</p>
-              <button onClick={reset} className="text-sm font-medium" style={{ color: COLORS.accentCyan }}>Try Again</button>
-            </GlassCard>
-          )}
+          <div className="mb-3 flex items-center gap-3">
+            <span className="text-[13px] font-medium text-slate-500">Color</span>
+            {PEN_COLORS.map(c => (
+              <button
+                key={c}
+                onClick={() => setPenColor(c)}
+                className="h-7 w-7 rounded-full transition-all"
+                style={{
+                  backgroundColor: c,
+                  border: `${penColor === c ? 2.5 : 1}px solid ${penColor === c ? '#111827' : '#CBD5E1'}`,
+                }}
+                aria-label={`Pen color ${c}`}
+              />
+            ))}
+          </div>
+
+          <div className="mb-4 flex items-center gap-3">
+            <span className="text-[13px] font-medium text-slate-500">Width</span>
+            <input
+              type="range"
+              min="1"
+              max="8"
+              step="0.5"
+              value={penWidth}
+              onChange={e => setPenWidth(Number(e.target.value))}
+              className="h-1.5 flex-1 cursor-pointer accent-[#2563EB]"
+            />
+            <span className="text-xs font-semibold text-slate-500">{Math.round(penWidth)}px</span>
+          </div>
+
+          <div className="mb-4 flex gap-3">
+            <Button variant="secondary" icon={<Undo2 size={17} />} onClick={undo} className="flex-1">
+              Undo
+            </Button>
+            <Button variant="danger" icon={<Trash2 size={17} />} onClick={clear} className="flex-1">
+              Clear
+            </Button>
+          </div>
+
+          <Button fullWidth icon={<Download size={17} />} onClick={downloadSignature}>
+            Download eSignature
+          </Button>
+        </SurfaceCard>
+
+        <SurfaceCard>
+          <SectionTitle
+            title="Document to Sign"
+            description="Choose the PDF that needs your signature"
+            icon={<FileText size={18} />}
+          />
+          <UploadZone
+            accept=".pdf"
+            title={selectedPdf ? selectedPdf.name : 'Select PDF to sign'}
+            description={selectedPdf ? undefined : 'Signature will be placed at "Sign here" markers'}
+            buttonLabel={selectedPdf ? 'Replace PDF' : 'Choose PDF'}
+            icon={selectedPdf ? <FileText size={24} /> : <CloudUpload size={24} />}
+            onFiles={selectPdf}
+          />
+        </SurfaceCard>
+
+        <div className="flex gap-3">
+          <Button
+            variant="secondary"
+            size="lg"
+            icon={<Eye size={17} />}
+            onClick={showPreview}
+            disabled={!signaturePadRef.current || signaturePadRef.current?.isEmpty()}
+            className="flex-1"
+          >
+            Preview
+          </Button>
+          <div className="flex-[2]">
+            <Button size="lg" fullWidth icon={loading ? undefined : <ScanLine size={17} />} onClick={upload} loading={loading}>
+              {loading ? 'Processing...' : 'Seal & Sign'}
+            </Button>
+          </div>
         </div>
+
+        {loading && (
+          <div className="callout justify-center">
+            <span className="ui-spinner" />
+            <span>Scanning for signature locations...</span>
+          </div>
+        )}
+        {error && (
+          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-600">
+            <TriangleAlert size={17} className="mt-0.5 shrink-0" />
+            <p>{error}</p>
+          </div>
+        )}
+        {isPending && (
+          <SurfaceCard>
+            <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+              <span>Placing signature... {Math.round((task?.progress || 0) * 100)}%</span>
+              <span className="ui-spinner" />
+            </div>
+            <div className="progress-track mt-3">
+              <div className="progress-fill" style={{ width: `${Math.round((task?.progress || 0) * 100)}%` }} />
+            </div>
+          </SurfaceCard>
+        )}
+        {isCompleted && (
+          <SurfaceCard>
+            <div className="text-center">
+              <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+                <CircleCheck size={30} />
+              </div>
+              <p className="text-base font-semibold text-slate-900">Document Signed &amp; Sealed</p>
+              <p className="result-panel-copy mb-4">{task?.aiSummary || 'Signature placed at detected locations'}</p>
+              {task?.downloadUrl && (
+                <a
+                  href={task.downloadUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ui-button ui-button-success ui-button-md ui-button-full"
+                >
+                  Download Signed PDF
+                </a>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<RotateCcw size={15} />}
+                onClick={() => { reset(); signaturePadRef.current?.clear(); setSelectedPdf(null); }}
+                className="mt-3"
+              >
+                Sign Another
+              </Button>
+            </div>
+          </SurfaceCard>
+        )}
+        {isFailed && (
+          <SurfaceCard>
+            <div className="text-center">
+              <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-red-50 text-red-600">
+                <TriangleAlert size={24} />
+              </div>
+              <p className="mb-3 text-sm text-slate-600">{task?.errorMessage || 'Signing failed'}</p>
+              <Button variant="ghost" size="sm" icon={<RotateCcw size={15} />} onClick={reset}>
+                Try Again
+              </Button>
+            </div>
+          </SurfaceCard>
+        )}
       </div>
       <ToastContainer toasts={toasts} onRemove={removeToast} />
-    </AnimatedGradientBackground>
+    </AppShell>
   );
 }
