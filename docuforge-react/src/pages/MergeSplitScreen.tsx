@@ -8,7 +8,7 @@ import { SectionTitle } from '../components/ui/SectionTitle';
 import { useTaskManager } from '../hooks/useTaskManager';
 import { useToast } from '../hooks/useToast';
 import { ToastContainer } from '../components/common/Toast';
-import { COLORS, UPLOAD_ENDPOINT } from '../constants';
+import { COLORS, MERGE_ENDPOINT, SPLIT_ENDPOINT } from '../constants';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -29,7 +29,7 @@ const TABS = ['Merge', 'Split'];
 
 export function MergeSplitScreen() {
   const { task, loading, error, reset, uploadFile, uploadFiles, isPending, isCompleted, isFailed } = useTaskManager();
-  const { toasts, removeToast } = useToast();
+  const { toasts, addToast, removeToast } = useToast();
 
   const [activeTab, setActiveTab] = useState(0);
   const [mergeFiles, setMergeFiles] = useState<File[]>([]);
@@ -49,14 +49,27 @@ export function MergeSplitScreen() {
   };
 
   const uploadMerge = () => {
+    if (mergeFiles.length < 2) {
+      addToast('Add at least two PDF files to merge.', 'error');
+      return;
+    }
     setLastUploadedTab(0);
-    uploadFiles({ files: mergeFiles, endpoint: UPLOAD_ENDPOINT });
+    uploadFiles({ files: mergeFiles, endpoint: MERGE_ENDPOINT });
   };
 
   const uploadSplit = () => {
     if (!splitFile) return;
+    if (!pageRange.trim()) {
+      addToast('Enter the pages you want to extract.', 'error');
+      return;
+    }
     setLastUploadedTab(1);
-    uploadFile({ file: splitFile, fileName: splitFile.name, endpoint: UPLOAD_ENDPOINT });
+    uploadFile({
+      file: splitFile,
+      fileName: splitFile.name,
+      endpoint: SPLIT_ENDPOINT,
+      fields: { pages: pageRange.trim() },
+    });
   };
 
   const resetState = () => {
@@ -74,7 +87,7 @@ export function MergeSplitScreen() {
       subtitle="Combine documents or extract the pages you need."
       actions={<span className="chip chip-primary">PDF workspace</span>}
     >
-      <div className="space-y-5">
+      <div className="space-y-6">
         <div className="segmented">
           {TABS.map((tab, i) => (
             <button
@@ -89,71 +102,81 @@ export function MergeSplitScreen() {
         </div>
 
         {activeTab === 0 ? (
-          <SurfaceCard>
-            <SectionTitle
-              title="Merge PDF files"
-              description="Files are merged in the order listed."
-              icon={<Files size={18} />}
-              action={<span className="chip">{mergeFiles.length} selected</span>}
-            />
-            <UploadZone
-              accept=".pdf"
-              multiple
-              title="Tap to add PDF files"
-              description="Drag and drop PDFs here, or browse your device"
-              buttonLabel="Choose PDFs"
-              icon={<UploadCloud size={26} />}
-              onFiles={addMergeFiles}
-            />
-            {mergeFiles.length > 0 ? (
-              <div className="mt-5 space-y-2">
-                {mergeFiles.map((f, i) => (
-                  <div key={i} className="file-row">
-                    <div className="file-icon">
-                      <span className="text-xs font-bold">{i + 1}</span>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <SurfaceCard>
+              <SectionTitle
+                title="Add PDF files"
+                description="Drop two or more PDFs in the order you want them combined."
+                icon={<Files size={18} />}
+              />
+              <UploadZone
+                accept=".pdf"
+                multiple
+                title="Add PDF files"
+                description="Drag and drop PDFs here, or browse your device"
+                buttonLabel="Choose PDFs"
+                icon={<UploadCloud size={26} />}
+                onFiles={addMergeFiles}
+              />
+              <div className="callout callout-neutral mt-5">
+                <Layers size={16} className="mt-0.5 shrink-0" />
+                <span>All pages are preserved in the order shown in the merge queue.</span>
+              </div>
+            </SurfaceCard>
+
+            <SurfaceCard>
+              <SectionTitle
+                title="Merge queue"
+                description="Drag files in your preferred order before merging."
+                icon={<Layers size={18} />}
+                action={<span className="chip">{mergeFiles.length} selected</span>}
+              />
+              {mergeFiles.length > 0 ? (
+                <div className="space-y-3">
+                  {mergeFiles.map((f, i) => (
+                    <div key={`${f.name}-${i}`} className="file-row">
+                      <div className="file-icon"><span className="text-xs font-bold">{i + 1}</span></div>
+                      <div className="file-meta">
+                        <p className="file-name">{f.name}</p>
+                        <p className="file-size">{(f.size / 1024 / 1024).toFixed(2)} MB</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setMergeFiles(prev => prev.filter((_, j) => j !== i))}
+                        className="icon-button"
+                        aria-label={`Remove ${f.name}`}
+                      >
+                        <X size={16} />
+                      </button>
                     </div>
-                    <div className="file-meta">
-                      <p className="file-name">{f.name}</p>
-                      <p className="file-size">{(f.size / 1024 / 1024).toFixed(2)} MB</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setMergeFiles(prev => prev.filter((_, j) => j !== i))}
-                      className="icon-button"
-                      aria-label={`Remove ${f.name}`}
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-                ))}
-                <div className="pt-3">
-                  <Button type="button" onClick={uploadMerge} loading={loading} size="lg" icon={<Layers size={18} />}>
+                  ))}
+                  <Button type="button" onClick={uploadMerge} loading={loading} size="lg" fullWidth icon={<Layers size={18} />}>
                     {loading ? 'Processing...' : `Merge ${mergeFiles.length} Files`}
                   </Button>
                 </div>
-              </div>
-            ) : (
-              <div className="empty-state mt-4">No PDFs added yet</div>
-            )}
-          </SurfaceCard>
+              ) : (
+                <div className="empty-state mt-4">No PDFs added yet</div>
+              )}
+            </SurfaceCard>
+          </div>
         ) : (
-          <SurfaceCard>
-            <SectionTitle
-              title="Split a PDF"
-              description="Choose a document and the pages to extract."
-              icon={<Scissors size={18} />}
-            />
-            <UploadZone
-              accept=".pdf"
-              title="Select a PDF to split"
-              description="Drag and drop a PDF here, or browse your device"
-              buttonLabel="Choose PDF"
-              icon={splitFile ? <FileText size={26} /> : <UploadCloud size={26} />}
-              onFiles={selectSplitFile}
-            />
-            {splitFile && (
-              <div className="mt-5 space-y-5">
-                <div className="file-row">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <SurfaceCard>
+              <SectionTitle
+                title="Choose a PDF"
+                description="Select the document you want to extract pages from."
+                icon={<Scissors size={18} />}
+              />
+              <UploadZone
+                accept=".pdf"
+                title="Select a PDF to split"
+                description="Drag and drop a PDF here, or browse your device"
+                buttonLabel="Choose PDF"
+                icon={splitFile ? <FileText size={26} /> : <UploadCloud size={26} />}
+                onFiles={selectSplitFile}
+              />
+              {splitFile && (
+                <div className="file-row mt-5">
                   <div className="file-icon"><FileText size={18} /></div>
                   <div className="file-meta">
                     <p className="file-name">{splitFile.name}</p>
@@ -161,24 +184,40 @@ export function MergeSplitScreen() {
                   </div>
                   <span className="chip chip-primary">Ready</span>
                 </div>
-                <div>
-                  <SectionTitle
-                    title="Page Extraction"
-                    description="Enter page numbers to extract (e.g. 1, 3, 5-8)"
-                  />
-                  <Field
-                    label="Page Numbers"
-                    placeholder="1, 3, 5-8"
-                    value={pageRange}
-                    onChange={e => setPageRange(e.target.value)}
-                  />
-                </div>
-                <Button type="button" onClick={uploadSplit} loading={loading} size="lg" icon={<Scissors size={18} />}>
-                  {loading ? 'Processing...' : 'Split PDF'}
-                </Button>
+              )}
+            </SurfaceCard>
+
+            <SurfaceCard>
+              <SectionTitle
+                title="Page extraction"
+                description="Enter page numbers or ranges to keep in the output PDF."
+                icon={<Scissors size={18} />}
+              />
+              <Field
+                label="Pages to keep"
+                placeholder="1, 3, 5-8"
+                hint="Use commas for separate pages and hyphens for ranges."
+                value={pageRange}
+                onChange={e => setPageRange(e.target.value)}
+              />
+              <div className="callout callout-neutral mt-5">
+                <FileText size={16} className="mt-0.5 shrink-0" />
+                <span>Example: <strong>1, 3, 5-8</strong> keeps pages 1, 3, 5, 6, 7, and 8.</span>
               </div>
-            )}
-          </SurfaceCard>
+              <Button
+                type="button"
+                onClick={uploadSplit}
+                loading={loading}
+                disabled={!splitFile || loading}
+                size="lg"
+                fullWidth
+                icon={<Scissors size={18} />}
+                className="mt-5"
+              >
+                {loading ? 'Processing...' : 'Split PDF'}
+              </Button>
+            </SurfaceCard>
+          </div>
         )}
 
         <TaskResult
@@ -278,7 +317,7 @@ function TaskResult({ task, loading, error, isPending, isCompleted, isFailed, re
       <OutputPreview
         fileName={lastUploadedTab === 0 ? `${mergeFileCount} files merged` : (splitFileName || 'output.pdf')}
         outputType="PDF"
-        pageCount={lastUploadedTab === 0 ? Math.min(mergeFileCount, 99) : 1}
+        pageCount={lastUploadedTab === 0 ? mergeFileCount : Number(task?.ai_summary?.match(/Extracted (\d+)/)?.[1] || 1)}
         accentColor={lastUploadedTab === 0 ? COLORS.accentPink : COLORS.accentCyan}
         extraInfo={lastUploadedTab === 0 ? `Merged ${mergeFileCount} PDF files` : 'Split PDF ready'}
         downloadUrl={task?.downloadUrl}

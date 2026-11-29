@@ -1,5 +1,6 @@
 import uuid
 import time
+import io
 import os
 import json
 import httpx
@@ -22,6 +23,7 @@ app.add_middleware(
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_KEY = os.getenv("GROQ_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
 
 RESUME_FIELDS = [
     "name", "email", "phone", "jobTitle", "summary", "experience",
@@ -70,6 +72,33 @@ UPLOAD_DIR = os.path.join(_base_dir, "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 tasks: dict = {}
+
+
+def _download_url(filename: str) -> str:
+    return f"{PUBLIC_BASE_URL}/downloads/{filename}" if PUBLIC_BASE_URL else f"/downloads/{filename}"
+
+
+def _parse_page_selection(selection: str, page_count: int) -> list[int]:
+    pages = set()
+    for part in selection.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            start_text, end_text = part.split("-", 1)
+            start, end = int(start_text), int(end_text)
+            if start < 1 or end < start:
+                raise ValueError(f"Invalid page range: {part}")
+            for page in range(start, min(end, page_count) + 1):
+                pages.add(page - 1)
+        else:
+            page = int(part)
+            if page < 1 or page > page_count:
+                raise ValueError(f"Page {page} is outside the document range (1-{page_count})")
+            pages.add(page - 1)
+    if not pages:
+        raise ValueError("No valid page numbers provided")
+    return sorted(pages)
 
 
 async def _groq_chat(
@@ -178,7 +207,7 @@ def _simulate_task(task_id: str, filename: str, endpoint: str, total_time: float
             tasks[task_id]["progress"] = i / steps
             if i == steps:
                 tasks[task_id]["status"] = "completed"
-                tasks[task_id]["download_url"] = f"http://localhost:8000/downloads/{task_id}_{filename}"
+                tasks[task_id]["download_url"] = _download_url(f"{task_id}_{filename}")
                 if "resume" in endpoint.lower():
                     tasks[task_id]["ai_summary"] = "Resume processed successfully."
     threading.Thread(target=run, daemon=True).start()
@@ -330,6 +359,58 @@ async def upload_file(file: UploadFile = File(...)):
     return {"task_id": task_id}
 
 
+@app.post("/api/v1/merge")
+async def merge_pdfs(files: list[UploadFile] = File(...)):
+    task_id = str(uuid.uuid4())[:8]
+    tasks[task_id] = {"task_id": task_id, "status": "processing", "progress": 0.0,
+                      "download_url": None, "ai_summary": None, "error_message": None}
+    try:
+        from PyPDF2 import PdfReader, PdfWriter
+        writer = PdfWriter()
+        for upload in files:
+            reader = PdfReader(io.BytesIO(await upload.read()))
+            for page in reader.pages:
+                writer.add_page(page)
+        output_name = f"{task_id}_merged.pdf"
+        with open(os.path.join(UPLOAD_DIR, output_name), "wb") as out:
+            writer.write(out)
+        tasks[task_id].update({
+            "status": "completed",
+            "progress": 1.0,
+            "download_url": _download_url(output_name),
+            "ai_summary": f"Merged {len(files)} PDF file(s) into one document.",
+        })
+    except Exception as e:
+        tasks[task_id].update({"status": "failed", "error_message": str(e)})
+    return {"task_id": task_id}
+
+
+@app.post("/api/v1/split")
+async def split_pdf(file: UploadFile = File(...), pages: str = Form(...)):
+    task_id = str(uuid.uuid4())[:8]
+    tasks[task_id] = {"task_id": task_id, "status": "processing", "progress": 0.0,
+                      "download_url": None, "ai_summary": None, "error_message": None}
+    try:
+        from PyPDF2 import PdfReader, PdfWriter
+        reader = PdfReader(io.BytesIO(await file.read()))
+        page_indices = _parse_page_selection(pages, len(reader.pages))
+        writer = PdfWriter()
+        for index in page_indices:
+            writer.add_page(reader.pages[index])
+        output_name = f"{task_id}_pages.pdf"
+        with open(os.path.join(UPLOAD_DIR, output_name), "wb") as out:
+            writer.write(out)
+        tasks[task_id].update({
+            "status": "completed",
+            "progress": 1.0,
+            "download_url": _download_url(output_name),
+            "ai_summary": f"Extracted {len(page_indices)} page(s): {pages}.",
+        })
+    except Exception as e:
+        tasks[task_id].update({"status": "failed", "error_message": str(e)})
+    return {"task_id": task_id}
+
+
 @app.post("/api/v1/resume/generate")
 async def generate_resume(file: UploadFile = File(...)):
     task_id = str(uuid.uuid4())[:8]
@@ -435,7 +516,7 @@ async def compress_file(file: UploadFile = File(...), target_kb: int = 500):
 
     tasks[task_id]["status"] = "completed"
     tasks[task_id]["progress"] = 1.0
-    tasks[task_id]["download_url"] = f"http://localhost:8000/downloads/{task_id}_compressed_{file.filename}"
+    tasks[task_id]["download_url"] = _download_url(f"{task_id}_compressed_{file.filename}")
     return {"task_id": task_id}
 
 
@@ -500,7 +581,7 @@ async def image_to_pdf(ocr: bool = False, files: list[UploadFile] = File(...)):
         c.save()
         tasks[task_id]["status"] = "completed"
         tasks[task_id]["progress"] = 1.0
-        tasks[task_id]["download_url"] = f"http://localhost:8000/downloads/{task_id}_images.pdf"
+        tasks[task_id]["download_url"] = _download_url(f"{task_id}_images.pdf")
         tasks[task_id]["ai_summary"] = f"PDF created from {len(saved_files)} image(s)."
     except Exception as e:
         tasks[task_id]["status"] = "failed"
@@ -551,7 +632,7 @@ async def pdf_to_image(file: UploadFile = File(...)):
 
             tasks[task_id]["status"] = "completed"
             tasks[task_id]["progress"] = 1.0
-            tasks[task_id]["download_url"] = f"http://localhost:8000/downloads/{task_id}_{output_name}"
+            tasks[task_id]["download_url"] = _download_url(f"{task_id}_{output_name}")
             tasks[task_id]["ai_summary"] = f"Extracted {len(images)} page(s) as {fmt} (auto-detected)."
         else:
             tasks[task_id]["status"] = "failed"
@@ -648,7 +729,7 @@ async def sign_pdf(file: UploadFile = File(...), signature: UploadFile = File(..
 
         tasks[task_id]["status"] = "completed"
         tasks[task_id]["progress"] = 1.0
-        tasks[task_id]["download_url"] = f"http://localhost:8000/downloads/{task_id}_signed_{file.filename}"
+        tasks[task_id]["download_url"] = _download_url(f"{task_id}_signed_{file.filename}")
         tasks[task_id]["ai_summary"] = summary
 
     except Exception as e:

@@ -2,6 +2,11 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import type { TaskStatus, TaskState, TaskStatusResponse } from '../types';
 import { BASE_URL, STATUS_ENDPOINT, POLL_INTERVAL } from '../constants';
 
+const normalizeDownloadUrl = (url?: string | null) => {
+  if (!url) return undefined;
+  return url.startsWith('/') ? `${BASE_URL}${url}` : url;
+};
+
 export function useTaskManager() {
   const [task, setTask] = useState<TaskStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -41,7 +46,7 @@ export function useTaskManager() {
           taskId: json.task_id || taskId,
           status,
           progress: json.progress,
-          downloadUrl: json.download_url,
+          downloadUrl: normalizeDownloadUrl(json.download_url),
           aiSummary: json.ai_summary,
           errorMessage: json.error_message,
         };
@@ -91,7 +96,7 @@ export function useTaskManager() {
           setTask({
             taskId,
             status: 'completed',
-            downloadUrl: 'https://www.africau.edu/images/default/sample.pdf',
+            downloadUrl: normalizeDownloadUrl('https://www.africau.edu/images/default/sample.pdf'),
             aiSummary: summary,
             progress: 1.0,
           });
@@ -112,15 +117,18 @@ export function useTaskManager() {
     file,
     fileName,
     endpoint,
+    fields,
   }: {
     file: File;
     fileName: string;
     endpoint: string;
+    fields?: Record<string, string>;
   }) => {
     setLoading(true);
     setError(null);
     try {
       const formData = new FormData();
+      Object.entries(fields ?? {}).forEach(([key, value]) => formData.append(key, value));
       formData.append('file', file, fileName);
       const response = await fetch(`${BASE_URL}${endpoint}`, { method: 'POST', body: formData });
       if (!response.ok) throw new Error(`Upload failed (${response.status}): ${await response.text()}`);
