@@ -28,6 +28,20 @@ import {
 
 const ALL_FORMATS = ['PDF', 'Word', 'Excel', 'Images', 'Text', 'JPG', 'PNG', 'WebP', 'BMP', 'TIFF', 'GIF'];
 
+const FORMAT_ACCEPT: Record<string, string[]> = {
+  Word: ['.doc', '.docx'],
+  Excel: ['.xls', '.xlsx'],
+  PDF: ['.pdf'],
+  Text: ['.txt'],
+  Images: ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff', '.gif'],
+  JPG: ['.jpg', '.jpeg'],
+  PNG: ['.png'],
+  WebP: ['.webp'],
+  BMP: ['.bmp'],
+  TIFF: ['.tif', '.tiff'],
+  GIF: ['.gif'],
+};
+
 const CONVERSION_MAP: Record<string, string[]> = {
   Word: ['PDF', 'Text'], Excel: ['PDF', 'Text'], PDF: ['Word', 'Excel', 'Text'],
   Text: ['PDF', 'Word', 'Excel'], Images: ['PDF', 'Word', 'Text'],
@@ -60,7 +74,7 @@ const MODES = [
 
 export function FormatConverterScreen() {
   const { task, loading, error, reset, uploadFile, uploadFiles, isPending, isCompleted, isFailed } = useTaskManager();
-  const { toasts, removeToast } = useToast();
+  const { toasts, addToast, removeToast } = useToast();
 
   const [mode, setMode] = useState(0);
   const [fromFormat, setFromFormat] = useState('Word');
@@ -70,9 +84,21 @@ export function FormatConverterScreen() {
 
   useEffect(() => { reset(); }, [reset]);
 
+  const acceptedExtensions = mode === 0
+    ? FORMAT_ACCEPT[fromFormat] || []
+    : mode === 1
+      ? ['.pdf', '.doc', '.docx']
+      : ['.pdf'];
+
   const handleFileSelect = (files: FileList | File[] | null) => {
     const file = Array.from(files ?? [])[0];
-    if (file) setSelectedFile(file);
+    if (!file) return;
+    const extension = `.${file.name.split('.').pop()?.toLowerCase() || ''}`;
+    if (!acceptedExtensions.includes(extension)) {
+      addToast(`Only ${acceptedExtensions.join(', ')} files are allowed here.`, 'error');
+      return;
+    }
+    setSelectedFile(file);
   };
 
   const handleConvert = () => {
@@ -160,8 +186,9 @@ export function FormatConverterScreen() {
 
             <SurfaceCard padded={false} className="p-4">
               <UploadZone
+                accept={acceptedExtensions.join(',')}
                 title={selectedFile?.name || `Upload ${fromFormat} file`}
-                description={`Supports: ${(CONVERSION_MAP[fromFormat] || []).map(f => `.${f.toLowerCase()}`).join(', ')}`}
+                description={`Only ${acceptedExtensions.join(', ')} files are accepted`}
                 buttonLabel="Choose file"
                 icon={selectedFile ? <FileText size={26} /> : <UploadCloud size={26} />}
                 onFiles={handleFileSelect}
